@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: planned. Nothing described here is implemented yet.
+The first local implementation includes the Python backend, GTK desktop app, configuration, feed collection, local ranking, optional AI, and annotation APIs.
 
 ## Components
 
@@ -26,12 +26,12 @@ flowchart LR
 
 | Path | Content |
 |---|---|
-| `backend/` | Python service: collection, ranking, storage, translation and API |
+| `backend/` | Python service: authenticated HTTP API, collection, ranking, AI, storage and retention |
 | `ui/` | Go application using GTK4 and libadwaita |
 | `config/` | Default configuration and source catalog |
 | `docs/` | Project documentation |
-| `compose.yaml` | Backend services |
-| `Makefile` | Command interface |
+| `compose.yaml` | Local backend service, bound to loopback |
+| `Makefile` | Setup, backend, interface, checks and backup commands |
 
 ## Stack
 
@@ -47,3 +47,5 @@ flowchart LR
 - The interface holds no data of its own. It reads and writes through the API.
 - The API listens on `127.0.0.1` by default and requires a token.
 - Only the backend talks to news sources and AI providers.
+- The desktop app shows the extracted plain text of an article in a GTK text widget, with cached images above it; it does not embed a web view or render HTML.
+- Provider keys are read from the backend environment and never returned by the API.

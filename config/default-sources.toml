@@ -1,0 +1,535 @@
+[[sources]]
+name = "AbcLinuxu"
+url = "https://www.abclinuxu.cz/auto/abc.rss"
+language = "cs"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "GNU/Linux.ch"
+url = "https://gnulinux.ch/rss.xml"
+language = "de"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Golem"
+url = "https://rss.golem.de/rss.php?ms=open-source&feed=RSS2.0"
+language = "de"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "LinuxNews.de"
+url = "https://linuxnews.de/feed/"
+language = "de"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "9to5Linux"
+url = "https://9to5linux.com/feed/atom"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "DistroWatch"
+url = "https://distrowatch.com/news/dww.xml"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "FOSS Force"
+url = "https://fossforce.com/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "GamingOnLinux"
+url = "https://www.gamingonlinux.com/article_rss.php"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Hackaday Linux"
+url = "https://hackaday.com/category/linux-hacks/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "It's FOSS News"
+url = "https://news.itsfoss.com/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "LWN.net"
+url = "https://lwn.net/headlines/rss"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linux Today"
+url = "https://www.linuxtoday.com/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linuxiac"
+url = "https://linuxiac.com/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "OMG! Ubuntu"
+url = "https://www.omgubuntu.co.uk/feed"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Phoronix"
+url = "https://www.phoronix.com/rss.php"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "The New Stack"
+url = "https://thenewstack.io/feed/"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "The Register Software"
+url = "https://www.theregister.com/software/headlines.atom"
+language = "en"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linux Adictos"
+url = "https://www.linuxadictos.com/feed"
+language = "es"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "desdelinux"
+url = "https://blog.desdelinux.net/feed/"
+language = "es"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Framablog"
+url = "https://framablog.org/feed/"
+language = "fr"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "LinuxFr"
+url = "https://linuxfr.org/news.atom"
+language = "fr"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "MiamammausaLinux"
+url = "https://www.miamammausalinux.org/feed/"
+language = "it"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "gihyo"
+url = "https://gihyo.jp/feed/atom"
+language = "ja"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "GeekNews"
+url = "https://news.hada.io/rss/news"
+language = "ko"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "OSWorld"
+url = "https://osworld.pl/feed/"
+language = "pl"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Blog do Edivaldo"
+url = "https://www.edivaldobrito.com.br/feed/"
+language = "pt"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Diolinux"
+url = "https://diolinux.com.br/feed"
+language = "pt"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Pplware"
+url = "https://pplware.sapo.pt/feed/"
+language = "pt"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "SempreUpdate"
+url = "https://sempreupdate.com.br/feed/"
+language = "pt"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linux.org.ru"
+url = "https://www.linux.org.ru/section-rss.jsp?section=1"
+language = "ru"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "OpenNET"
+url = "https://www.opennet.ru/opennews/opennews_all_utf.rss"
+language = "ru"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Solidot"
+url = "https://www.solidot.org/index.rss"
+language = "zh"
+category = "news"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Collabora"
+url = "https://www.collabora.com/feed"
+language = "en"
+category = "kernel"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Kernel Planet"
+url = "https://planet.kernel.org/rss20.xml"
+language = "en"
+category = "kernel"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Kernel.org releases"
+url = "https://www.kernel.org/feeds/kdist.xml"
+language = "en"
+category = "kernel"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Arch Linux"
+url = "https://archlinux.org/feeds/news/"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Bits from Debian"
+url = "https://bits.debian.org/feeds/atom.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Debian Micronews"
+url = "https://micronews.debian.org/feeds/atom.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Debian News"
+url = "https://www.debian.org/News/news"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Fedora Magazine"
+url = "https://fedoramagazine.org/feed/"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "FreeBSD"
+url = "https://www.freebsd.org/news/feed.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Gentoo"
+url = "https://www.gentoo.org/feeds/news.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linux Mint"
+url = "https://blog.linuxmint.com/?feed=rss2"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "NixOS"
+url = "https://nixos.org/blog/announcements-rss.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "OpenBSD Journal"
+url = "https://undeadly.org/cgi?action=rss"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Red Hat Blog"
+url = "https://www.redhat.com/en/rss/blog"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Ubuntu Blog"
+url = "https://ubuntu.com/blog/feed"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "openSUSE"
+url = "https://news.opensuse.org/feed.xml"
+language = "en"
+category = "distributions"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "KDE Blogs"
+url = "https://blogs.kde.org/index.xml"
+language = "en"
+category = "desktop"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Planet GNOME"
+url = "https://planet.gnome.org/rss20.xml"
+language = "en"
+category = "desktop"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Planet KDE"
+url = "https://planet.kde.org/global/atom.xml"
+language = "en"
+category = "desktop"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "This Week in GNOME"
+url = "https://thisweek.gnome.org/index.xml"
+language = "en"
+category = "desktop"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Apache"
+url = "https://news.apache.org/feed"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "CNCF"
+url = "https://www.cncf.io/feed/"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "FSF"
+url = "https://www.fsf.org/static/fsforg/rss/news.xml"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Linux Foundation"
+url = "https://www.linuxfoundation.org/blog/rss.xml"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Mozilla Hacks"
+url = "https://hacks.mozilla.org/feed/"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "OSI"
+url = "https://opensource.org/blog/feed"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "SFC"
+url = "https://sfconservancy.org/feeds/news/"
+language = "en"
+category = "foundations"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Docker"
+url = "https://www.docker.com/blog/feed/"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "GitHub Open Source"
+url = "https://github.blog/open-source/feed/"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Go Blog"
+url = "https://go.dev/blog/feed.atom"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Kubernetes"
+url = "https://kubernetes.io/feed.xml"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Python Insider"
+url = "https://blog.python.org/rss.xml"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Rust Blog"
+url = "https://blog.rust-lang.org/feed.xml"
+language = "en"
+category = "projects"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Debian Security"
+url = "https://www.debian.org/security/dsa"
+language = "en"
+category = "security"
+weight = 1.0
+enabled = true
+
+[[sources]]
+name = "Ubuntu Security Notices"
+url = "https://ubuntu.com/security/notices/rss.xml"
+language = "en"
+category = "security"
+weight = 1.0
+enabled = true

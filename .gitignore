@@ -1,1 +1,5 @@
 /specs/
+.env
+config/trackr.toml
+backups/
+/build/

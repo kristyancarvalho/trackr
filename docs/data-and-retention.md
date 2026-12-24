@@ -1,7 +1,5 @@
 # Data and retention
 
-> Status: planned. Nothing described here is implemented yet.
-
 ## Retention
 
 | Article | Kept |
@@ -10,7 +8,13 @@
 | Saved or favorite | Until you remove the mark |
 | With highlights or notes | Until you delete them |
 
+Purged URL hashes are kept for 90 days.
+
 New articles accumulate with the ones still inside the window. When an article expires, its text, translations and images are deleted. A hash of its address remains, so the same article is not collected again.
+
+On the first collection from a source, items published more than 7 days ago are skipped. Later collections skip items older than 90 days, so a feed that republishes its archive does not bring expired articles back.
+
+When a feed carries only a short excerpt, trackr downloads the article page to extract the full text. If the extracted text does not match the excerpt, for example because the extractor picked up reader comments, the excerpt is kept.
 
 ## Highlights and notes
 
@@ -22,4 +26,4 @@ Images are downloaded by the backend and served locally, so reading an article d
 
 ## Backup
 
-Everything lives in the database, the image directory and your two configuration files.
+`make backup` writes a compressed archive to `backups/` with a consistent copy of the database and the image cache. It does not include `config/trackr.toml` or `.env`; copy those yourself. The archive is written by the container user, readable by you through your group.

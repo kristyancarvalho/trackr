@@ -1,16 +1,16 @@
 # Installation
 
-> Status: planned. Nothing described here is implemented yet. The commands below are the planned interface and do not work yet.
+The backend runs in Docker. The GTK app builds in a Debian container and installs into your user account.
 
 ## Requirements
 
 - Docker with Compose
 - `make`
-- A Linux desktop with GTK 4 and libadwaita
+- A Linux desktop with GTK 4 and libadwaita runtime libraries
+- Docker access to build the desktop app
+- Fonts for the scripts you want to read, such as `noto-fonts-cjk` on Arch or `fonts-noto-cjk` on Debian for Chinese, Japanese and Korean
 
-Python and Go are not required on the host: the builds run in containers.
-
-## Planned steps
+## Install
 
 ```bash
 git clone https://github.com/kristyancarvalho/trackr.git
@@ -20,6 +20,14 @@ make up
 make ui-install
 ```
 
+`make setup` creates `.env`, `config/trackr.toml`, and `~/.config/trackr/ui.env` without overwriting existing files. It also records your group id as `TRACKR_GID` in `.env` and makes `config/` group-writable, so preferences saved from the app can be written back to `trackr.toml`.
+
+Add optional AI keys to `.env`. The app appears in the desktop application menu as `trackr.`.
+
+The backend health endpoint is available at `http://127.0.0.1:8000/health`. The API listens only on loopback by default.
+
+Run `make down` to stop the service. `make backup` creates a compressed archive in `backups/` containing the database and image cache.
+
 ## Make targets
 
 | Target | Purpose |
@@ -27,8 +35,9 @@ make ui-install
 | `setup` | Create the configuration files and the API token, keeping existing ones |
 | `up`, `down` | Start and stop the backend |
 | `logs` | Follow the backend logs |
-| `check` | Lint and type check |
-| `test` | Run the tests |
-| `ui-build` | Build the interface in a container |
+| `check` | Run lint and type checks for both components |
+| `test` | Run backend and interface tests |
+| `ui-check`, `ui-test` | Check or test the Go interface |
+| `ui-build` | Build the interface in a container into `build/trackr` |
 | `ui-install` | Install the binary and desktop entry for the current user |
 | `backup` | Copy the database and images |
