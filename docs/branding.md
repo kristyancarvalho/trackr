@@ -2,11 +2,12 @@
 
 ## Logo
 
-The logo is the wordmark `trackr.`: the name followed by a period in a different color. There is no symbol, mascot or banner.
+The logo is the wordmark `trackr.`: the name followed by a period in a different color. There is no mascot or banner. The app icon is the `t` and the period on a black rounded square, used where the desktop needs a square image.
 
 | File | Use |
 |---|---|
 | [`assets/trackr.svg`](assets/trackr.svg) | README and any brand material |
+| [`../ui/data/io.github.kristyancarvalho.trackr.svg`](../ui/data/io.github.kristyancarvalho.trackr.svg) | Application menu and notifications |
 
 The text is stored as outlines, so no font needs to be installed. The word turns white when the reader prefers a dark color scheme.
 

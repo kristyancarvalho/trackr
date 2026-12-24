@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=trackr.
+Comment=Read Linux and open source news
+Exec=trackr
+Icon=io.github.kristyancarvalho.trackr
+Terminal=false
+Categories=News;Network;
+StartupNotify=true

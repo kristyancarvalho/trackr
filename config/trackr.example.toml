@@ -1,0 +1,19 @@
+[collection]
+interval_minutes = 30
+concurrent_requests = 8
+
+[retention]
+days = 7
+
+[ranking]
+min_score = 20
+ai_rerank = false
+
+[translation]
+target_language = "pt-BR"
+
+[ui]
+language = "system"
+notifications = true
+background = false
+

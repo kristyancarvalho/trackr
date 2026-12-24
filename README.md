@@ -10,7 +10,7 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 ![Go](https://img.shields.io/badge/ui-Go-555555?labelColor=222222&logo=go&logoColor=white)
 ![GTK](https://img.shields.io/badge/toolkit-GTK4-555555?labelColor=222222&logo=gtk&logoColor=white)
 ![Docker](https://img.shields.io/badge/runs%20on-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/status-planning-555555?labelColor=222222)
+![Status](https://img.shields.io/badge/status-in--development-555555?labelColor=222222)
 
 </div>
 
@@ -32,13 +32,14 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 
 trackr collects news about Linux and open source software, ranks it by relevance and shows it in a GTK desktop app. It runs on your own machine: your reading list, notes and API keys stay with you.
 
+![trackr showing the news list and the article reader](docs/assets/screenshot.png)
+
 > [!NOTE]
-> trackr is in the planning stage. There is no runnable code yet. This README and [`docs/`](docs/) describe the intended design.
+> trackr is in development. The initial backend and GTK app are implemented; packaging and release automation are still being completed.
 
 ## Features
 
-Everything below is planned.
-
+- The backend runs in Docker and exposes a health endpoint
 - A broad default catalog of sources in several languages, plus your own feeds
 - Relevance ranking by rules, optionally refined by AI
 - Tracking tags that follow the topics you care about
@@ -56,7 +57,9 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 ## Getting started
 
-The planned requirements are Docker, `make` and a Linux desktop with GTK4 and libadwaita. A `Makefile` will be the single command interface.
+The backend and desktop app use Docker, Compose, and `make` for setup and builds. GTK 4 and libadwaita runtime libraries are required on the desktop.
+
+Run `make setup`, `make up`, and `make ui-install`. The health endpoint is at `http://127.0.0.1:8000/health`.
 
 Details: [docs/installation.md](docs/installation.md).
 

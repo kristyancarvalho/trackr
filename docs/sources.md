@@ -1,6 +1,6 @@
 # Sources
 
-> Status: planned. Nothing described here is implemented yet.
+The default catalog is versioned in `config/default-sources.toml` and seeded into SQLite at startup. Add feeds in `config/trackr.toml` or through the desktop source preferences.
 
 ## Relevance
 

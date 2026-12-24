@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.1.0 - 2026-12-24
+
+- Add a self-hosted Python backend with SQLite, full-text search, feed collection, ranking, image cache, and retention.
+- Add the GTK4 and libadwaita desktop app in Go with article filters, reading, translation, highlights, notes, and source preferences.
+- Add optional bring-your-own-key translation and AI re-ranking providers.
+- Add Docker and Make targets, tests, documentation, and CI.
+- Redesign the interface with icons, a few help buttons, an app icon, collapsible panels, a clear selected state, unread markers, and article covers.
+- Improve the reader with appearance settings, a selection menu, and a side panel that keeps notes attached to their highlights.
+- Add guided AI setup in the app, with saved keys, model search, and a connection test.
+- Reuse saved translations, with a translating indicator and a button to show the original.
+- Add a reading progress bar, a History view, and a choice of which sidebar items are shown.
+- Add new-article notifications and an optional background mode.
