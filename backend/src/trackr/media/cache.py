@@ -25,10 +25,20 @@ ALLOWED_FORMATS: Final[dict[str, tuple[str, str]]] = {
     "AVIF": ("image/avif", "avif"),
 }
 MAX_IMAGE_PIXELS: Final[int] = 40_000_000
+THUMBNAIL_SIZE: Final[tuple[int, int]] = (360, 240)
+THUMBNAIL_QUALITY: Final[int] = 82
 
 
 class ImageCacheError(Exception):
     pass
+
+
+def make_thumbnail(path: Path) -> bytes:
+    with PillowImage.open(path) as image:
+        image.thumbnail(THUMBNAIL_SIZE)
+        output = io.BytesIO()
+        image.convert("RGB").save(output, "JPEG", quality=THUMBNAIL_QUALITY)
+    return output.getvalue()
 
 
 class ImageCache:

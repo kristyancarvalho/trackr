@@ -239,13 +239,14 @@ class FeedCollector:
         sanitized = sanitize_html(item.html)
         text = render_document(sanitized).text or item.summary
         image_urls = item.image_urls
-        if len(text) < FULL_TEXT_THRESHOLD:
-            page = await self._page(item.url, config)
+        short = len(text) < FULL_TEXT_THRESHOLD
+        page = await self._page(item.url, config) if short or not image_urls else ""
+        if short:
             extracted = sanitize_html(await asyncio.to_thread(extract_page, page))
             page_text = render_document(extracted).text
             if len(page_text) > len(text) and matches_summary(page_text, item.summary):
                 sanitized, text = extracted, page_text
-            image_urls = image_urls or page_image_urls(page, item.url)
+        image_urls = tuple(dict.fromkeys([*page_image_urls(page, item.url), *image_urls]))
         if not render_document(sanitized).text and text:
             sanitized = f"<p>{html.escape(text)}</p>"
             text = render_document(sanitized).text
