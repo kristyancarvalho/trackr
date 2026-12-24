@@ -143,11 +143,11 @@ def rank_articles(
             .where(Article.collected_at >= cutoff)
             .order_by(Article.published_at.desc(), Article.id.asc())
         ).all()
+        repetitions = repeated_sources([article for article, _ in rows])
         tags = sync_tags(session, config.tags)
         reranked = set(
             session.scalars(select(AIUsage.article_id).where(AIUsage.operation == "rerank"))
         )
-        repetitions = repeated_sources([article for article, _ in rows])
         for article, source_weight in rows:
             score, names = calculate_score(
                 article.title,
