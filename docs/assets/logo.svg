@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="trackr">
+<rect width="512" height="512" rx="112" fill="#141A2E"/>
+<g id="faro">
+<path d="M150 262 C96 210 62 126 70 50 C142 72 208 128 232 206 Z" fill="#F2B863"/>
+<path d="M362 262 C416 210 450 126 442 50 C370 72 304 128 280 206 Z" fill="#F2B863"/>
+<path d="M156 228 C122 188 100 140 98 94 C142 114 184 154 206 204 Z" fill="#E4733A"/>
+<path d="M356 228 C390 188 412 140 414 94 C370 114 328 154 306 204 Z" fill="#E4733A"/>
+<path d="M256 176 C332 176 386 232 392 296 L428 330 L380 342 C352 394 300 446 256 456 C212 446 160 394 132 342 L84 330 L120 296 C126 232 180 176 256 176 Z" fill="#F2B863"/>
+<path d="M84 330 L132 342 C160 394 212 446 256 456 C300 446 352 394 380 342 L428 330 L372 312 C332 306 292 336 256 374 C220 336 180 306 140 312 Z" fill="#FFF3DC"/>
+<ellipse cx="200" cy="282" rx="24" ry="27" fill="#141A2E"/>
+<ellipse cx="312" cy="282" rx="24" ry="27" fill="#141A2E"/>
+<circle cx="209" cy="272" r="9" fill="#FFF3DC"/>
+<circle cx="321" cy="272" r="9" fill="#FFF3DC"/>
+<circle cx="194" cy="294" r="4" fill="#FFF3DC"/>
+<circle cx="306" cy="294" r="4" fill="#FFF3DC"/>
+<path d="M230 398 C240 390 272 390 282 398 C280 414 266 426 256 428 C246 426 232 414 230 398 Z" fill="#141A2E"/>
+</g>
+<g fill="none" stroke="#35D6B4" stroke-width="14" stroke-linecap="round">
+<path d="M213 112 Q256 84 299 112"/>
+<path d="M231 145 Q256 130 281 145"/>
+</g>
+</svg>
