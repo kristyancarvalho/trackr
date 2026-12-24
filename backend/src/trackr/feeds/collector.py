@@ -4,6 +4,7 @@ import asyncio
 import html
 import logging
 import re
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -115,8 +116,19 @@ class FeedCollector:
         self._global_limit = asyncio.Semaphore(8)
         self._collection_lock = asyncio.Lock()
         self._host_locks: dict[str, asyncio.Lock] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def collect_all(self) -> CollectionReport:
+        future = asyncio.run_coroutine_threadsafe(self._collect_exclusively(), self._background())
+        return await asyncio.wrap_future(future)
+
+    def _background(self) -> asyncio.AbstractEventLoop:
+        if self._loop is None:
+            self._loop = asyncio.new_event_loop()
+            threading.Thread(target=self._loop.run_forever, daemon=True).start()
+        return self._loop
+
+    async def _collect_exclusively(self) -> CollectionReport:
         async with self._collection_lock:
             config = self.config_store.current()
             self._global_limit = asyncio.Semaphore(config.collection.concurrent_requests)

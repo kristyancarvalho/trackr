@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import httpx
 import isolation as isolation
+from PIL import Image as PillowImage
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -24,6 +25,7 @@ from trackr.feeds.document import Span, render_document
 from trackr.feeds.fetch import FetchError, SafeFetcher
 from trackr.feeds.parser import sanitize_text, translation_text
 from trackr.feeds.security import UnsafeUrlError, resolve_public_address
+from trackr.media.cache import image_variant
 from trackr.ranking.scorer import matches_keyword, rank_articles
 
 
@@ -36,6 +38,19 @@ def memory_factory() -> sessionmaker[Session]:
 
 
 class RegressionTests(unittest.TestCase):
+    def test_image_variants_are_resized_once_and_stored(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "photo.jpg"
+            PillowImage.new("RGB", (3000, 1500), "white").save(original)
+            reader = image_variant(original, "reader")
+            thumbnail = image_variant(original, "thumbnail")
+            with PillowImage.open(reader) as image:
+                self.assertEqual(image.size, (1440, 720))
+            with PillowImage.open(thumbnail) as image:
+                self.assertEqual(image.size, (360, 180))
+            stamp = reader.stat().st_mtime_ns
+            self.assertEqual(image_variant(original, "reader").stat().st_mtime_ns, stamp)
+
     def test_history_lists_opened_articles_newest_first(self) -> None:
         factory = memory_factory()
         with factory() as session:

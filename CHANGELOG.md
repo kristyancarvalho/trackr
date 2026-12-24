@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 - 2026-12-24
+
+- Keep the app responsive while news is being collected: collection runs on its own thread and ranking holds the database for less time.
+- Store thumbnails and reader-sized images on disk and decode them off the interface thread.
+- Translate in parallel, show the text as it arrives, retry only the part that failed, and ask OpenRouter to skip reasoning.
+- Make the reading progress bar thinner.
+
 ## 0.1.0 - 2026-12-24
 
 - Add a self-hosted Python backend with SQLite, full-text search, feed collection, ranking, image cache, and retention.
