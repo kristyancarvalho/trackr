@@ -102,6 +102,7 @@ class Article(Base):
     highlights: Mapped[list[Highlight]] = relationship(
         back_populates="article", cascade="all, delete-orphan"
     )
+    summaries: Mapped[list[Summary]] = relationship(cascade="all, delete-orphan")
     notes: Mapped[list[Note]] = relationship(back_populates="article", cascade="all, delete-orphan")
 
 
@@ -147,6 +148,23 @@ class Translation(Base):
     )
     article: Mapped[Article] = relationship(back_populates="translations")
     highlights: Mapped[list[Highlight]] = relationship(back_populates="translation")
+
+
+class Summary(Base):
+    __tablename__ = "summaries"
+    __table_args__ = (
+        UniqueConstraint("article_id", "language", name="uq_summaries_article_language"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"))
+    language: Mapped[str] = mapped_column(String(35))
+    provider: Mapped[str] = mapped_column(String(80))
+    model: Mapped[str] = mapped_column(String(160))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.current_timestamp()
+    )
 
 
 class Highlight(Base):

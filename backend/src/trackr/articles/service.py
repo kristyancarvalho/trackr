@@ -93,6 +93,7 @@ def get_article(session_factory: sessionmaker[Session], article_id: int) -> dict
             selectinload(Article.images),
             selectinload(Article.translations),
             selectinload(Article.highlights),
+            selectinload(Article.summaries),
             selectinload(Article.notes),
         )
     )
@@ -170,6 +171,10 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
         payload["spans"] = formatting_spans(article)
         payload["highlights"] = [serialize_highlight(highlight) for highlight in article.highlights]
         payload["notes"] = [serialize_note(note) for note in article.notes]
+        payload["summaries"] = [
+            {"id": summary.id, "language": summary.language, "text": summary.text}
+            for summary in article.summaries
+        ]
         payload["translations"] = [
             {
                 "id": translation.id,

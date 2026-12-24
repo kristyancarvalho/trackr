@@ -19,6 +19,7 @@ button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color,
 .reading-progress trough { background: alpha(@window_fg_color, 0.08); }
 .reading-progress progress { background: alpha(@window_fg_color, 0.75); }
 .translation-bar { padding: 6px 12px; background: alpha(@window_fg_color, 0.07); }
+.summary-card { padding: 14px 16px; margin-bottom: 12px; }
 .article-list { background: transparent; }
 .article-list > row { border-radius: 10px; border-bottom: 1px solid alpha(@window_fg_color, 0.08); }
 .article-list > row:selected { background: alpha(@window_fg_color, 0.14); }

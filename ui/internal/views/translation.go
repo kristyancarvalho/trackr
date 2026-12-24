@@ -118,13 +118,17 @@ func (view *Window) translate() {
 }
 
 func (view *Window) startTranslation(id int) {
+	view.withAI(func(language string) { view.requestTranslation(id, language) })
+}
+
+func (view *Window) withAI(use func(language string)) {
 	request(view, view.client.Config, func(settings map[string]any) {
 		if nestedString(settings, "translation", "provider") == "" || nestedString(settings, "translation", "model") == "" {
 			view.toast(view.text("configure_ai"))
 			view.openPreferences(aiPage)
 			return
 		}
-		view.requestTranslation(id, nestedString(settings, "translation", "target_language"))
+		use(nestedString(settings, "translation", "target_language"))
 	})
 }
 

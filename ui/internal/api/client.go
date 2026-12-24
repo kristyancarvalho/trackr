@@ -34,6 +34,7 @@ type Client struct {
 }
 
 type Article struct {
+	Summaries    []Summary     `json:"summaries"`
 	ReadAt       string        `json:"read_at"`
 	ID           int           `json:"id"`
 	Title        string        `json:"title"`
@@ -114,6 +115,12 @@ type TranslationProgress struct {
 	Total      int      `json:"total"`
 	Start      int      `json:"start"`
 	Paragraphs []string `json:"paragraphs"`
+}
+
+type Summary struct {
+	ID       int    `json:"id"`
+	Language string `json:"language"`
+	Text     string `json:"text"`
 }
 
 type ArticlePage struct {
@@ -259,6 +266,10 @@ func (client *Client) PatchConfig(ctx context.Context, values map[string]any) er
 
 func (client *Client) Translate(ctx context.Context, articleID int, language string) (Translation, error) {
 	return send[Translation](client, client.long, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/translations", articleID), map[string]string{"language": language})
+}
+
+func (client *Client) Summarize(ctx context.Context, articleID int, language string) (Summary, error) {
+	return send[Summary](client, client.long, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/summary", articleID), map[string]string{"language": language})
 }
 
 func (client *Client) CreateHighlight(ctx context.Context, articleID, start, end int, quoted string, translationID *int) (Highlight, error) {
