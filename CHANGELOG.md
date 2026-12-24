@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 - 2026-12-24
+
+- Add a TL;DR button to the reader that summarizes the article with the configured AI, in the translation language. Summaries are saved.
+
 ## 0.1.1 - 2026-12-24
 
 - Keep the app responsive while news is being collected: collection runs on its own thread and ranking holds the database for less time.

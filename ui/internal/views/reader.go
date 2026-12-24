@@ -23,6 +23,7 @@ type reader struct {
 	progress *gtk.ProgressBar
 
 	translationBar translationBar
+	summaryCard    summaryCard
 
 	clamp       *adw.Clamp
 	cover       *gtk.Box
@@ -85,6 +86,7 @@ func (view *Window) buildArticlePage() gtk.Widgetter {
 	view.reader.body.SetWrapMode(gtk.WrapWordChar)
 	view.reader.body.AddCSSClass("reader-text")
 	view.attachSelection()
+	content.Append(view.buildSummaryCard())
 	content.Append(view.reader.body)
 	view.reader.images = gtk.NewBox(gtk.OrientationVertical, 12)
 	content.Append(view.reader.images)
@@ -116,6 +118,8 @@ func (view *Window) buildActions() gtk.Widgetter {
 	view.reader.save = view.iconButton("bookmark-new-symbolic", "save")
 	view.reader.favorite = view.iconButton("non-starred-symbolic", "favorite")
 	view.reader.translate = view.iconButton("accessories-dictionary-symbolic", "translate")
+	view.reader.summaryCard.button = view.iconButton("view-list-bullet-symbolic", "tldr")
+	view.reader.summaryCard.button.ConnectClicked(view.toggleSummary)
 	highlight := view.iconButton("format-text-underline-symbolic", "highlight")
 	note := view.iconButton("document-edit-symbolic", "note")
 	browser := view.iconButton("web-browser-symbolic", "open_browser")
@@ -125,7 +129,7 @@ func (view *Window) buildActions() gtk.Widgetter {
 	highlight.ConnectClicked(view.highlightSelection)
 	note.ConnectClicked(view.addNote)
 	browser.ConnectClicked(view.openInBrowser)
-	for _, button := range []*gtk.Button{view.reader.save, view.reader.favorite, view.reader.translate, highlight, note, browser} {
+	for _, button := range []*gtk.Button{view.reader.save, view.reader.favorite, view.reader.translate, view.reader.summaryCard.button, highlight, note, browser} {
 		bar.Append(button)
 	}
 	spacer := gtk.NewBox(gtk.OrientationHorizontal, 0)
@@ -198,6 +202,7 @@ func (view *Window) renderSelected() {
 	view.reader.pages.SetVisibleChildName(articlePage)
 	view.reader.progress.SetVisible(true)
 	view.showTranslationState()
+	view.showSummaryState()
 	view.renderMarks(*article)
 	view.renderText(*article)
 	view.showPartialText()

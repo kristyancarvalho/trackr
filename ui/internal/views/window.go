@@ -208,6 +208,7 @@ func (view *Window) applySettings(settings map[string]any) {
 	if language := nestedString(settings, "translation", "target_language"); language != view.targetLanguage {
 		view.targetLanguage = language
 		view.showTranslationState()
+		view.showSummaryState()
 	}
 }
 

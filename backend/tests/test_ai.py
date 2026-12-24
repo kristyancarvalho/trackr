@@ -149,6 +149,37 @@ class AIServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([event["completed"] for event in progress], [1, 2, 3])
         self.assertEqual(sorted(event["start"] for event in progress), [0, 1, 2])
 
+    async def test_summary_is_cached_and_bounded(self) -> None:
+        prompts: list[str] = []
+
+        async def respond(request: httpx.Request) -> httpx.Response:
+            prompts.append(json.loads(request.content)["messages"][1]["content"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": "• Point"}}]})
+
+        with self.session_factory() as session:
+            article = Article(
+                canonical_url="https://ai.example/summary",
+                url_hash="c" * 64,
+                title="Summary",
+                text="word " * 10_000,
+            )
+            session.add(article)
+            session.commit()
+            article_id = article.id
+        config = AppConfig.model_validate(
+            {"translation": {"provider": "openai", "model": "fixture/model"}}
+        )
+        service = AIService(self.session_factory, config, httpx.MockTransport(respond))
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "fixture-token"}):
+            first, created = await service.summarize(article_id, "pt-BR")
+            second, recreated = await service.summarize(article_id, "pt-BR")
+        self.assertTrue(created)
+        self.assertFalse(recreated)
+        self.assertEqual((first["text"], second["id"]), ("• Point", first["id"]))
+        self.assertEqual(len(prompts), 1)
+        self.assertLess(len(prompts[0]), 20_200)
+        self.assertIn("language with code pt-BR", prompts[0][-120:])
+
     async def test_rerank_obeys_daily_limit(self) -> None:
         calls = 0
 
