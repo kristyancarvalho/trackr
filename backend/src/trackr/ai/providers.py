@@ -23,8 +23,24 @@ OPENAI_ENDPOINTS = {
 }
 
 
+EMPTY_COMPLETION_MESSAGE = "The provider returned an empty completion"
+
+
 class ProviderError(Exception):
     pass
+
+
+def require_text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderError(EMPTY_COMPLETION_MESSAGE)
+    return value.strip()
+
+
+def strip_fences(value: str) -> str:
+    text = value.strip()
+    if text.startswith("```") and text.endswith("```"):
+        return text[3:-3].removeprefix("json").strip()
+    return text
 
 
 class AIProvider:
@@ -68,9 +84,7 @@ class AIProvider:
             value = response.json()["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ProviderError("The provider returned an invalid chat completion") from error
-        if not isinstance(value, str) or not value.strip():
-            raise ProviderError("The provider returned an empty completion")
-        return value.strip()
+        return require_text(value)
 
     async def _anthropic(self, system: str, prompt: str) -> str:
         payload = {
@@ -86,9 +100,7 @@ class AIProvider:
             value = "".join(block["text"] for block in blocks if block.get("type") == "text")
         except (KeyError, TypeError, ValueError) as error:
             raise ProviderError("The provider returned an invalid message") from error
-        if not value.strip():
-            raise ProviderError("The provider returned an empty completion")
-        return value.strip()
+        return require_text(value)
 
     async def _google(self, system: str, prompt: str) -> str:
         model = quote(self.model, safe=".-")
@@ -99,12 +111,11 @@ class AIProvider:
         }
         response = await self._post(url, payload, {"x-goog-api-key": self.api_key})
         try:
-            value = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+            parts = response.json()["candidates"][0]["content"]["parts"]
+            value = "".join(part["text"] for part in parts)
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ProviderError("The provider returned an invalid content response") from error
-        if not isinstance(value, str) or not value.strip():
-            raise ProviderError("The provider returned an empty completion")
-        return value.strip()
+        return require_text(value)
 
     async def _post(
         self, url: str, payload: dict[str, Any], headers: dict[str, str]
@@ -164,9 +175,9 @@ def provider_status(config: AppConfig) -> list[dict[str, object]]:
 
 def parse_score(value: str) -> int:
     try:
-        parsed = json.loads(value)
+        parsed = json.loads(strip_fences(value))
         score = int(parsed["score"] if isinstance(parsed, dict) else parsed)
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError) as error:
         raise ProviderError("The provider returned an invalid score") from error
     if not 0 <= score <= 100:
         raise ProviderError("The provider returned a score outside 0 to 100")

@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from trackr.articles.retention import remember_purged
 from trackr.config.models import SourceConfig
 from trackr.config.store import ConfigStore, ConfigurationError
-from trackr.db.models import Article, PurgedUrl, Source
+from trackr.db.models import Article, Source
 from trackr.feeds.collector import seed_sources
 from trackr.media.cache import ImageCache
 
@@ -121,7 +123,7 @@ class SourceService:
                     continue
                 for image in article.images:
                     images.append(self.image_cache.resolve(image.file_path))
-                session.add(PurgedUrl(url_hash=article.url_hash))
+                remember_purged(session, article.url_hash, datetime.now(UTC))
                 session.delete(article)
             session.delete(source)
             session.commit()

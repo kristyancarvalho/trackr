@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from trackr.config.models import RetentionConfig
-from trackr.db.models import Article, PurgedUrl
+from trackr.db.models import AIUsage, Article, PurgedUrl
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class PurgeService:
                     continue
                 for image in article.images:
                     files.append(self._resolve_media_path(image.file_path))
-                session.add(PurgedUrl(url_hash=article.url_hash, purged_at=current_time))
+                remember_purged(session, article.url_hash, current_time)
                 session.delete(article)
                 deleted_articles += 1
             expired_hashes = session.scalars(
@@ -47,6 +47,12 @@ class PurgeService:
             for purged_url in expired_hashes:
                 session.delete(purged_url)
             deleted_hashes = len(expired_hashes)
+            session.execute(
+                delete(AIUsage).where(
+                    AIUsage.created_at < article_cutoff,
+                    AIUsage.article_id.not_in(select(Article.id)),
+                )
+            )
             session.commit()
         deleted_images = 0
         for file_path in files:
@@ -60,3 +66,11 @@ class PurgeService:
         if candidate != self.media_directory and self.media_directory not in candidate.parents:
             raise ValueError("stored media path escaped the media directory")
         return candidate
+
+
+def remember_purged(session: Session, digest: str, when: datetime) -> None:
+    known = session.scalar(select(PurgedUrl).where(PurgedUrl.url_hash == digest))
+    if known is None:
+        session.add(PurgedUrl(url_hash=digest, purged_at=when))
+    else:
+        known.purged_at = when

@@ -17,9 +17,10 @@ from trackr.feeds.canonical import canonicalize_url, url_hash
 from trackr.feeds.collector import FeedCollector
 from trackr.feeds.fetch import FetchError, SafeFetcher
 from trackr.feeds.parser import FeedParseError, parse_feed, sanitize_html
-from trackr.feeds.security import UnsafeUrlError, validate_public_url
+from trackr.feeds.security import UnsafeUrlError, resolve_public_address
 from trackr.media.cache import ImageCache, ImageCacheError
 
+PUBLIC_ADDRESS = "93.184.216.34"
 FEED = (
     b'<?xml version="1.0" encoding="utf-8"?>'
     b'<rss version="2.0"><channel><title>Fixture</title><item>'
@@ -57,9 +58,9 @@ class FeedUtilityTests(unittest.TestCase):
 
     def test_private_urls_are_rejected(self) -> None:
         with self.assertRaises(UnsafeUrlError):
-            validate_public_url("http://127.0.0.1/private")
+            resolve_public_address("http://127.0.0.1/private")
         with self.assertRaises(UnsafeUrlError):
-            validate_public_url("file:///etc/passwd")
+            resolve_public_address("file:///etc/passwd")
 
     def test_feed_image_urls_are_resolved_against_feed_url(self) -> None:
         payload = (
@@ -97,7 +98,7 @@ class FeedUtilityTests(unittest.TestCase):
             image_cache = ImageCache(
                 Path(directory), SafeFetcher(transport=httpx.MockTransport(respond))
             )
-            with patch("trackr.feeds.fetch.validate_public_url", side_effect=lambda value: value):
+            with patch("trackr.feeds.fetch.resolve_public_address", return_value=PUBLIC_ADDRESS):
                 count = asyncio.run(
                     image_cache.download_for_article(
                         factory, article_id, ["https://news.example/image"], 100_000
@@ -124,7 +125,7 @@ class FeedUtilityTests(unittest.TestCase):
                 return httpx.Response(200, content=b"four", request=request)
 
             fetcher = SafeFetcher(transport=httpx.MockTransport(respond))
-            with patch("trackr.feeds.fetch.validate_public_url", side_effect=lambda value: value):
+            with patch("trackr.feeds.fetch.resolve_public_address", return_value=PUBLIC_ADDRESS):
                 with self.assertRaises(FetchError):
                     await fetcher.get("https://news.example/feed", max_bytes=3)
 
@@ -161,7 +162,7 @@ class FeedUtilityTests(unittest.TestCase):
                 session.commit()
             fetcher = SafeFetcher(transport=httpx.MockTransport(respond))
             collector = FeedCollector(factory, config_store, fetcher)
-            with patch("trackr.feeds.fetch.validate_public_url", side_effect=lambda value: value):
+            with patch("trackr.feeds.fetch.resolve_public_address", return_value=PUBLIC_ADDRESS):
                 report = asyncio.run(collector.collect_all())
             with factory() as session:
                 article = session.scalar(select(Article).where(Article.title == "Kernel update"))
@@ -203,7 +204,7 @@ class FeedUtilityTests(unittest.TestCase):
             collector = FeedCollector(
                 factory, config_store, SafeFetcher(transport=httpx.MockTransport(respond))
             )
-            with patch("trackr.feeds.fetch.validate_public_url", side_effect=lambda value: value):
+            with patch("trackr.feeds.fetch.resolve_public_address", return_value=PUBLIC_ADDRESS):
                 report = asyncio.run(collector.collect_all())
             with factory() as session:
                 source_after_failure = session.get(Source, source_id)
@@ -260,7 +261,7 @@ class FeedUtilityTests(unittest.TestCase):
                     SafeFetcher(transport=httpx.MockTransport(respond)),
                 )
                 with patch(
-                    "trackr.feeds.fetch.validate_public_url", side_effect=lambda value: value
+                    "trackr.feeds.fetch.resolve_public_address", return_value=PUBLIC_ADDRESS
                 ):
                     await collector.collect_all()
                 engine.dispose()

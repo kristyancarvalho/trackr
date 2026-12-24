@@ -1,16 +1,26 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict, deque
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
+from itertools import combinations
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from trackr.config.models import AppConfig, TagConfig
-from trackr.db.models import Article, ArticleTag, Source, Tag
+from trackr.db.models import AIUsage, Article, ArticleTag, Source, Tag
+from trackr.feeds.canonical import canonicalize_url
+
+LINK_PATTERN = re.compile(r'href="(https?://[^"]+)"')
+WORD_EDGE = re.compile(r"[a-z0-9]")
+TITLE_MATCH = 0.82
+TITLE_WINDOW = 300
+MAX_LINK_GROUP = 5
 
 
 def calculate_score(
@@ -26,7 +36,7 @@ def calculate_score(
     matching_tags = [
         tag.name
         for tag in tags
-        if any(keyword.strip() and keyword.casefold() in content for keyword in tag.keywords)
+        if any(matches_keyword(content, keyword) for keyword in tag.keywords)
     ]
     source_score = min(30.0, max(0.0, source_weight * 30.0))
     tag_score = min(30, len(matching_tags) * 10)
@@ -51,56 +61,107 @@ def title_similarity(left: str, right: str) -> float:
     return max(overlap, SequenceMatcher(None, left.casefold(), right.casefold()).ratio())
 
 
+def matches_keyword(content: str, keyword: str) -> bool:
+    needle = keyword.strip().casefold()
+    if not needle:
+        return False
+    start = r"(?<![a-z0-9])" if WORD_EDGE.match(needle[0]) else ""
+    end = r"(?![a-z0-9])" if WORD_EDGE.match(needle[-1]) else ""
+    return re.search(f"{start}{re.escape(needle)}{end}", content) is not None
+
+
+def article_links(article: Article) -> set[str]:
+    links = {article.canonical_url}
+    for value in LINK_PATTERN.findall(article.html or ""):
+        try:
+            canonical = canonicalize_url(value)
+        except ValueError:
+            continue
+        if urlsplit(canonical).path != "/":
+            links.add(canonical)
+    return links
+
+
+def repeated_sources(articles: Sequence[Article]) -> dict[int, set[int]]:
+    matches: dict[int, set[int]] = defaultdict(set)
+    add_title_matches(articles, matches)
+    add_link_matches(articles, matches)
+    return matches
+
+
+def record_match(matches: dict[int, set[int]], first: Article, second: Article) -> None:
+    if first.source_id is None or second.source_id is None:
+        return
+    if first.source_id != second.source_id:
+        matches[first.id].add(second.source_id)
+        matches[second.id].add(first.source_id)
+
+
+def add_title_matches(articles: Sequence[Article], matches: dict[int, set[int]]) -> None:
+    recent: dict[str, deque[Article]] = defaultdict(lambda: deque(maxlen=TITLE_WINDOW))
+    for article in articles:
+        candidates = recent[article.language.casefold()]
+        for peer in candidates:
+            if title_similarity(article.title, peer.title) >= TITLE_MATCH:
+                record_match(matches, article, peer)
+        candidates.append(article)
+
+
+def add_link_matches(articles: Sequence[Article], matches: dict[int, set[int]]) -> None:
+    by_link: dict[str, list[Article]] = defaultdict(list)
+    for article in articles:
+        for link in article_links(article):
+            by_link[link].append(article)
+    for group in by_link.values():
+        if len(group) <= MAX_LINK_GROUP:
+            for first, second in combinations(group, 2):
+                record_match(matches, first, second)
+
+
+def sync_tags(session: Session, configured: Sequence[TagConfig]) -> dict[str, Tag]:
+    tags: dict[str, Tag] = {}
+    for item in configured:
+        tag = session.scalar(select(Tag).where(Tag.name == item.name))
+        if tag is None:
+            tag = Tag(name=item.name)
+            session.add(tag)
+        tag.keywords = json.dumps(item.keywords)
+        tags[item.name] = tag
+    session.flush()
+    return tags
+
+
 def rank_articles(
     session_factory: sessionmaker[Session], config: AppConfig, now: datetime | None = None
 ) -> int:
     current_time = now or datetime.now(UTC)
+    cutoff = current_time - timedelta(days=config.retention.days)
     with session_factory() as session:
-        article_rows = session.execute(
-            select(Article, Source.weight, Source.id)
+        rows = session.execute(
+            select(Article, Source.weight)
             .outerjoin(Source, Article.source_id == Source.id)
-            .where(Article.collected_at >= current_time - timedelta(days=7))
+            .where(Article.collected_at >= cutoff)
             .order_by(Article.published_at.desc(), Article.id.asc())
         ).all()
-        db_tags: dict[str, Tag] = {}
-        for configured_tag in config.tags:
-            tag = session.scalar(select(Tag).where(Tag.name == configured_tag.name))
-            if tag is None:
-                tag = Tag(name=configured_tag.name, keywords=json.dumps(configured_tag.keywords))
-                session.add(tag)
-                session.flush()
-            else:
-                tag.keywords = json.dumps(configured_tag.keywords)
-            db_tags[configured_tag.name.casefold()] = tag
-        peer_titles: dict[str, deque[tuple[int | None, str]]] = defaultdict(deque)
-        rows = list(article_rows)
-        for article, source_weight, source_id in rows:
-            language = article.language.casefold()
-            candidates = peer_titles[language]
-            similar_sources: set[int] = set()
-            for peer_source_id, peer_title in candidates:
-                if source_id is None or peer_source_id is None or peer_source_id == source_id:
-                    continue
-                if title_similarity(article.title, peer_title) >= 0.82:
-                    similar_sources.add(peer_source_id)
-            score, matching_names = calculate_score(
+        tags = sync_tags(session, config.tags)
+        reranked = set(
+            session.scalars(select(AIUsage.article_id).where(AIUsage.operation == "rerank"))
+        )
+        repetitions = repeated_sources([article for article, _ in rows])
+        for article, source_weight in rows:
+            score, names = calculate_score(
                 article.title,
                 article.text,
                 source_weight or 0.0,
                 config.tags,
-                len(similar_sources),
+                len(repetitions.get(article.id, ())),
                 article.published_at,
                 current_time,
             )
-            article.score = score
+            if article.id not in reranked:
+                article.score = score
             article.tag_links.clear()
-            article.tag_links.extend(
-                ArticleTag(tag=db_tags[name.casefold()])
-                for name in matching_names
-                if name.casefold() in db_tags
-            )
-            candidates.append((source_id, article.title))
-            if len(candidates) > 100:
-                candidates.pop()
+            session.flush()
+            article.tag_links.extend(ArticleTag(tag=tags[name]) for name in names)
         session.commit()
         return len(rows)

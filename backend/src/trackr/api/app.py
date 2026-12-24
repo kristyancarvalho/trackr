@@ -1,9 +1,11 @@
 import asyncio
 import hmac
 import json
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
@@ -14,6 +16,8 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import ValidationError
+from sqlalchemy.orm import Session, sessionmaker
 
 from trackr.ai.providers import ProviderError, provider_status
 from trackr.ai.service import AIService
@@ -30,12 +34,13 @@ from trackr.api.schemas import (
     TagPatch,
     TranslationCreate,
 )
+from trackr.articles.filters import ArticleFilters
 from trackr.articles.retention import PurgeService
 from trackr.articles.service import get_article, list_articles, update_article
 from trackr.config.store import ConfigStore, ConfigurationError
 from trackr.db.models import Image
 from trackr.db.session import create_database_engine, create_session_factory
-from trackr.feeds.collector import FeedCollector, seed_sources
+from trackr.feeds.collector import CollectionReport, FeedCollector, seed_sources
 from trackr.media.cache import ImageCache, ImageCacheError
 from trackr.notes.service import (
     AnnotationError,
@@ -51,6 +56,28 @@ from trackr.ranking.scorer import rank_articles
 from trackr.sources.service import SourceService
 from trackr.tags.service import create_tag, delete_tag, list_tags, update_tag
 
+logger = logging.getLogger("trackr.api")
+STARTUP_COLLECTION_DELAY = timedelta(seconds=15)
+
+
+async def collect_and_rank(
+    collector: FeedCollector,
+    session_factory: sessionmaker[Session],
+    manager: ConfigStore,
+    event_bus: EventBus,
+) -> tuple[CollectionReport, int]:
+    report = await collector.collect_all()
+    ranked_articles = await asyncio.to_thread(rank_articles, session_factory, manager.current())
+    event_bus.publish(
+        "collection.finished",
+        {
+            "processed_sources": report.processed_sources,
+            "collected_articles": report.collected_articles,
+            "failed_sources": list(report.failed_sources),
+        },
+    )
+    return report, ranked_articles
+
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -65,17 +92,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     image_cache = ImageCache(Path(media_directory))
     event_bus = EventBus()
     rerank_lock = asyncio.Lock()
-    collector = FeedCollector(
-        session_factory, manager, image_cache=image_cache, event_publisher=event_bus.publish
-    )
+    collector = FeedCollector(session_factory, manager, image_cache=image_cache)
     purge_service = PurgeService(session_factory, Path(media_directory))
     purge_service.purge_expired(manager.current().retention)
 
     async def collect_scheduled() -> None:
-        await collector.collect_all()
-        config = manager.current()
-        rank_articles(session_factory, config)
-        await AIService(session_factory, config, rerank_lock=rerank_lock).rerank()
+        await collect_and_rank(collector, session_factory, manager, event_bus)
+        await AIService(session_factory, manager.current(), rerank_lock=rerank_lock).rerank()
 
     scheduler = AsyncIOScheduler()
     scheduler.add_job(
@@ -83,6 +106,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         "interval",
         minutes=manager.current().collection.interval_minutes,
         id="collect_sources",
+        next_run_time=datetime.now(UTC) + STARTUP_COLLECTION_DELAY,
         max_instances=1,
         coalesce=True,
     )
@@ -162,6 +186,7 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
 
 @app.exception_handler(Exception)
 async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    logger.error("request failed", exc_info=error)
     return JSONResponse(
         status_code=500,
         content={
@@ -203,40 +228,10 @@ def patch_config(changes: dict[str, Any], request: Request) -> dict[str, Any]:
 
 
 @app.get("/articles", dependencies=[Depends(require_token)])
-def get_articles(
-    request: Request,
-    q: str | None = None,
-    tag: str | None = None,
-    source: int | None = None,
-    language: str | None = None,
-    saved: bool | None = None,
-    favorite: bool | None = None,
-    unread: bool | None = None,
-    annotated: bool | None = None,
-    min_score: int | None = Query(default=None, ge=0, le=100),
-    cursor: int | None = Query(default=None, ge=1),
-    limit: int = Query(default=30, ge=1, le=100),
-) -> dict[str, Any]:
+def get_articles(request: Request, filters: Annotated[ArticleFilters, Query()]) -> dict[str, Any]:
     manager: ConfigStore = request.app.state.config_store
-    if min_score is None:
-        threshold = 0 if saved or favorite or annotated else manager.current().ranking.min_score
-    else:
-        threshold = min_score
-    result = list_articles(
-        request.app.state.session_factory,
-        q,
-        tag,
-        source,
-        language,
-        saved,
-        favorite,
-        unread,
-        annotated,
-        threshold,
-        cursor,
-        limit,
-    )
-    return {"data": result}
+    filters.default_min_score = manager.current().ranking.min_score
+    return {"data": list_articles(request.app.state.session_factory, filters)}
 
 
 @app.get("/articles/{article_id}", dependencies=[Depends(require_token)])
@@ -251,7 +246,7 @@ def get_article_detail(article_id: int, request: Request) -> dict[str, Any]:
 
 @app.patch("/articles/{article_id}", dependencies=[Depends(require_token)])
 def patch_article(article_id: int, changes: ArticlePatch, request: Request) -> dict[str, Any]:
-    updates = changes.model_dump(exclude_unset=True)
+    updates = changes.model_dump(exclude_unset=True, exclude_none=True)
     if not updates:
         raise HTTPException(
             status_code=422,
@@ -270,9 +265,11 @@ def patch_article(article_id: int, changes: ArticlePatch, request: Request) -> d
 
 @app.post("/collect", dependencies=[Depends(require_token)])
 async def collect_now(request: Request) -> dict[str, Any]:
-    report = await request.app.state.collector.collect_all()
-    ranked_articles = rank_articles(
-        request.app.state.session_factory, request.app.state.config_store.current()
+    report, ranked_articles = await collect_and_rank(
+        request.app.state.collector,
+        request.app.state.session_factory,
+        request.app.state.config_store,
+        request.app.state.event_bus,
     )
     rerank = await AIService(
         request.app.state.session_factory,
@@ -355,7 +352,7 @@ def get_sources(request: Request) -> dict[str, Any]:
 def post_source(value: SourceCreate, request: Request) -> dict[str, Any]:
     try:
         source = request.app.state.source_service.create(value.model_dump())
-    except ConfigurationError as error:
+    except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_source", "message": str(error)}
         ) from error
@@ -367,7 +364,7 @@ def patch_source(source_id: int, changes: SourcePatch, request: Request) -> dict
     updates = changes.model_dump(exclude_unset=True, exclude_none=True)
     try:
         source = request.app.state.source_service.update(source_id, updates)
-    except ConfigurationError as error:
+    except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_source", "message": str(error)}
         ) from error
@@ -399,7 +396,7 @@ def post_tag(value: TagCreate, request: Request) -> dict[str, Any]:
         tag = create_tag(
             request.app.state.session_factory, request.app.state.config_store, value.model_dump()
         )
-    except ConfigurationError as error:
+    except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_tag", "message": str(error)}
         ) from error
@@ -416,7 +413,7 @@ def patch_tag(tag_id: int, changes: TagPatch, request: Request) -> dict[str, Any
             tag_id,
             changes.model_dump(exclude_unset=True, exclude_none=True),
         )
-    except ConfigurationError as error:
+    except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_tag", "message": str(error)}
         ) from error
@@ -532,7 +529,11 @@ def patch_note(note_id: int, changes: NotePatch, request: Request) -> dict[str, 
         note = update_note(
             request.app.state.session_factory,
             note_id,
-            changes.model_dump(exclude_unset=True),
+            {
+                key: value
+                for key, value in changes.model_dump(exclude_unset=True).items()
+                if key != "markdown" or value is not None
+            },
         )
     except LookupError as error:
         raise HTTPException(

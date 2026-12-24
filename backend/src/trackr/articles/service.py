@@ -3,70 +3,73 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import column, select, table, text
+from sqlalchemy import ColumnElement, column, func, literal, select, table, text, tuple_
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
+from trackr.articles.filters import ArticleFilters
 from trackr.db.models import Article, ArticleTag, Highlight, Note, Tag
+from trackr.feeds.parser import translation_text
+
+ARTICLE_DATE = func.coalesce(Article.published_at, Article.collected_at)
 
 
 def list_articles(
-    session_factory: sessionmaker[Session],
-    query: str | None,
-    tag: str | None,
-    source_id: int | None,
-    language: str | None,
-    saved: bool | None,
-    favorite: bool | None,
-    unread: bool | None,
-    annotated: bool | None,
-    min_score: int | None,
-    cursor: int | None,
-    limit: int,
+    session_factory: sessionmaker[Session], filters: ArticleFilters
 ) -> dict[str, Any]:
     statement = select(Article).options(
         selectinload(Article.source),
         selectinload(Article.tag_links).selectinload(ArticleTag.tag),
         selectinload(Article.images),
     )
-    if query:
-        tokens = re.findall(r"[\w-]+", query, flags=re.UNICODE)
-        if tokens:
-            fts_query = " AND ".join(f'"{token}"' for token in tokens)
-            fts = table("article_fts", column("rowid"))
-            matching_ids = (
-                select(fts.c.rowid)
-                .where(text("article_fts MATCH :fts_query"))
-                .params(fts_query=fts_query)
-            )
-            statement = statement.where(Article.id.in_(matching_ids))
-    if tag:
-        statement = statement.where(Article.tag_links.any(ArticleTag.tag.has(Tag.name == tag)))
-    if source_id is not None:
-        statement = statement.where(Article.source_id == source_id)
-    if language:
-        statement = statement.where(Article.language == language)
-    if saved is not None:
-        statement = statement.where(Article.saved.is_(saved))
-    if favorite is not None:
-        statement = statement.where(Article.favorite.is_(favorite))
-    if unread is not None:
-        statement = statement.where(Article.read.is_(not unread))
-    if annotated:
-        statement = statement.where(Article.highlights.any() | Article.notes.any())
-    if min_score is not None:
-        statement = statement.where(Article.score >= min_score)
-    if cursor is not None:
-        statement = statement.where(Article.id < cursor)
-    statement = statement.order_by(Article.id.desc()).limit(limit + 1)
+    statement = statement.where(*filter_conditions(filters))
+    statement = statement.order_by(ARTICLE_DATE.desc(), Article.id.desc()).limit(filters.limit + 1)
     with session_factory() as session:
         articles = session.scalars(statement).unique().all()
-        has_more = len(articles) > limit
-        items = articles[:limit]
-        next_cursor = str(items[-1].id) if has_more and items else None
+        items = articles[: filters.limit]
+        next_cursor = str(items[-1].id) if len(articles) > filters.limit and items else None
         return {
             "items": [serialize_article(article, include_content=False) for article in items],
             "next_cursor": next_cursor,
         }
+
+
+def filter_conditions(filters: ArticleFilters) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [Article.score >= filters.threshold]
+    tokens = re.findall(r"[\w-]+", filters.q or "", flags=re.UNICODE)
+    if tokens:
+        conditions.append(search_condition(tokens))
+    if filters.tag:
+        conditions.append(Article.tag_links.any(ArticleTag.tag.has(Tag.name == filters.tag)))
+    if filters.source is not None:
+        conditions.append(Article.source_id == filters.source)
+    if filters.language:
+        conditions.append(Article.language == filters.language)
+    if filters.saved is not None:
+        conditions.append(Article.saved.is_(filters.saved))
+    if filters.favorite is not None:
+        conditions.append(Article.favorite.is_(filters.favorite))
+    if filters.unread is not None:
+        conditions.append(Article.read.is_(not filters.unread))
+    if filters.annotated:
+        conditions.append(Article.highlights.any() | Article.notes.any())
+    if filters.cursor is not None:
+        conditions.append(after_cursor(filters.cursor))
+    return conditions
+
+
+def after_cursor(cursor: int) -> ColumnElement[bool]:
+    anchor = select(ARTICLE_DATE).where(Article.id == cursor).scalar_subquery()
+    return tuple_(ARTICLE_DATE, Article.id) < tuple_(anchor, literal(cursor))
+
+
+def search_condition(tokens: list[str]) -> ColumnElement[bool]:
+    fts = table("article_fts", column("rowid"))
+    matching_ids = (
+        select(fts.c.rowid)
+        .where(text("article_fts MATCH :fts_query"))
+        .params(fts_query=" AND ".join(f'"{token}"' for token in tokens))
+    )
+    return Article.id.in_(matching_ids)
 
 
 def get_article(session_factory: sessionmaker[Session], article_id: int) -> dict[str, Any] | None:
@@ -145,6 +148,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
                 "model": translation.model,
                 "title": translation.title,
                 "html": translation.html,
+                "text": translation_text(translation.html),
                 "created_at": translation.created_at,
             }
             for translation in article.translations

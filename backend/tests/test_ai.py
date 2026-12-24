@@ -59,14 +59,14 @@ class AIProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AIServiceTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
+    def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.database_path = Path(self.directory.name) / "ai.sqlite3"
         self.engine = create_database_engine(f"sqlite:///{self.database_path}")
         Base.metadata.create_all(self.engine)
         self.session_factory = create_session_factory(self.engine)
 
-    async def asyncTearDown(self) -> None:
+    def tearDown(self) -> None:
         self.engine.dispose()
         self.directory.cleanup()
 

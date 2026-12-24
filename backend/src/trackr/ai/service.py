@@ -11,9 +11,16 @@ import nh3
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from trackr.ai.providers import AIProvider, ProviderError, create_provider, parse_score
+from trackr.ai.providers import (
+    AIProvider,
+    ProviderError,
+    create_provider,
+    parse_score,
+    strip_fences,
+)
 from trackr.config.models import AppConfig
 from trackr.db.models import AIUsage, Article, Translation
+from trackr.feeds.parser import translation_text
 
 
 class AIService:
@@ -43,7 +50,7 @@ class AIService:
                 raise LookupError("Article not found")
             title = article.title
             paragraphs = [
-                part.strip() for part in re.split(r"\n\s*\n", article.text) if part.strip()
+                part.strip() for part in re.split(r"\n+", article.text) if part.strip()
             ]
             if not paragraphs and article.text.strip():
                 paragraphs = [article.text.strip()]
@@ -103,9 +110,7 @@ class AIService:
             available = max(0, self.config.ranking.max_ai_articles_day - used)
             if available == 0:
                 return {"processed": 0, "remaining_today": 0}
-            consumed = select(AIUsage.article_id).where(
-                AIUsage.operation == "rerank", AIUsage.created_at >= today
-            )
+            consumed = select(AIUsage.article_id).where(AIUsage.operation == "rerank")
             articles = session.scalars(
                 select(Article)
                 .where(Article.id.not_in(consumed))
@@ -174,7 +179,7 @@ class AIService:
                 f"Target language: {language}\nParagraphs: {encoded}",
             )
             try:
-                translated = json.loads(response)
+                translated = json.loads(strip_fences(response))
             except json.JSONDecodeError:
                 translated = []
             if (
@@ -196,5 +201,6 @@ class AIService:
             "model": value.model,
             "title": value.title,
             "html": value.html,
+            "text": translation_text(value.html),
             "created_at": value.created_at,
         }

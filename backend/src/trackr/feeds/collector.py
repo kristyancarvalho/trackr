@@ -3,24 +3,44 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import trafilatura
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
+from trafilatura.utils import decode_file
 
 from trackr.config.models import AppConfig, SourceConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import Article, PurgedUrl, Source
 from trackr.feeds.canonical import canonicalize_url, url_hash
 from trackr.feeds.fetch import FetchError, FetchResult, SafeFetcher
-from trackr.feeds.parser import FeedItem, detect_language, parse_feed, sanitize_html, sanitize_text
+from trackr.feeds.parser import (
+    FeedItem,
+    detect_language,
+    extract_text,
+    page_image_urls,
+    parse_feed,
+    sanitize_html,
+)
 from trackr.media.cache import ImageCache
 
 logger = logging.getLogger("trackr.feeds")
+FULL_TEXT_THRESHOLD = 1500
+MAX_IMAGES_PER_ARTICLE = 12
+SHINGLE_WORDS = 5
+SUMMARY_SAMPLE_WORDS = 40
+SUMMARY_MATCH_RATIO = 0.6
+
+
+@dataclass(frozen=True)
+class ItemContent:
+    html: str
+    text: str
+    image_urls: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -60,6 +80,10 @@ def seed_sources(session_factory: sessionmaker[Session], config_store: ConfigSto
             source.category = configured.category
             source.weight = configured.weight
             source.enabled = configured.enabled
+        configured_names = {configured.name for configured in sources}
+        for source in session.scalars(select(Source)):
+            if source.name not in configured_names:
+                source.enabled = False
         session.commit()
     return created
 
@@ -82,13 +106,11 @@ class FeedCollector:
         config_store: ConfigStore,
         fetcher: SafeFetcher | None = None,
         image_cache: ImageCache | None = None,
-        event_publisher: Callable[[str, dict[str, object]], None] | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.config_store = config_store
         self.fetcher = fetcher
         self.image_cache = image_cache
-        self.event_publisher = event_publisher
         self._global_limit = asyncio.Semaphore(8)
         self._collection_lock = asyncio.Lock()
         self._host_locks: dict[str, asyncio.Lock] = {}
@@ -120,22 +142,12 @@ class FeedCollector:
             *(self._collect_source(source, config) for source in snapshots)
         )
         errors = tuple(name for name, error, count, unchanged in results if error is not None)
-        report = CollectionReport(
+        return CollectionReport(
             processed_sources=len(snapshots) - len(errors),
             collected_articles=sum(count for name, error, count, unchanged in results),
             unchanged_sources=sum(1 for name, error, count, unchanged in results if unchanged),
             failed_sources=errors,
         )
-        if self.event_publisher is not None:
-            self.event_publisher(
-                "collection.finished",
-                {
-                    "processed_sources": report.processed_sources,
-                    "collected_articles": report.collected_articles,
-                    "failed_sources": list(report.failed_sources),
-                },
-            )
-        return report
 
     async def _collect_source(
         self,
@@ -154,7 +166,7 @@ class FeedCollector:
             if result.not_modified:
                 self._update_source(snapshot.id, result.etag, result.last_modified, None)
                 return snapshot.name, None, 0, True
-            items = parse_feed(result.body, snapshot.url)
+            items = await asyncio.to_thread(parse_feed, result.body, snapshot.url)
             collected = await self._save_items(snapshot, items, config)
             self._update_source(snapshot.id, result.etag, result.last_modified, None)
             return snapshot.name, None, collected, False
@@ -182,78 +194,86 @@ class FeedCollector:
     async def _save_items(
         self, snapshot: SourceSnapshot, items: list[FeedItem], config: AppConfig
     ) -> int:
-        count = 0
         now = datetime.now(UTC)
-        first_collection_cutoff = now - timedelta(days=config.collection.first_collection_days)
+        count = 0
         for item in items:
-            canonical = canonicalize_url(item.url)
-            digest = url_hash(canonical)
-            published_at = item.published_at
-            if (
-                snapshot.last_collected_at is None
-                and published_at is not None
-                and published_at < first_collection_cutoff
-            ):
-                continue
-            with self.session_factory() as session:
-                known_article = session.scalar(
-                    select(Article.id).where(Article.canonical_url == canonical)
-                )
-                known_hash = session.scalar(
-                    select(PurgedUrl.id).where(PurgedUrl.url_hash == digest)
-                )
-                if known_article is not None or known_hash is not None:
-                    continue
-            raw_html = item.html
-            text = sanitize_text(trafilatura.extract(raw_html, output_format="txt") or item.summary)
-            if not text:
-                try:
-                    page = await self._fetch(item.url, config.collection.max_response_bytes)
-                    extracted = trafilatura.extract(
-                        page.body.decode("utf-8", errors="replace"), output_format="html"
-                    )
-                    raw_html = extracted or ""
-                    text = sanitize_text(trafilatura.extract(raw_html, output_format="txt") or "")
-                except (FetchError, ValueError, OSError):
-                    text = item.summary
-            sanitized_html = sanitize_html(raw_html)
-            if not sanitized_html and text:
-                sanitized_html = f"<p>{html.escape(text)}</p>"
-            language = detect_language(f"{item.title} {text}", snapshot.language)
-            article = Article(
-                source_id=snapshot.id,
-                canonical_url=canonical,
-                url_hash=digest,
-                title=item.title,
-                author=item.author,
-                language=language,
-                summary=item.summary,
-                html=sanitized_html,
-                text=text,
-                published_at=published_at,
-                collected_at=now,
-            )
-            with self.session_factory() as session:
-                exists = session.scalar(
-                    select(Article.id).where(Article.canonical_url == canonical)
-                )
-                if exists is not None:
-                    continue
-                session.add(article)
-                try:
-                    session.commit()
-                except Exception:
-                    session.rollback()
-                    continue
-            if self.image_cache is not None and item.image_urls:
-                await self.image_cache.download_for_article(
-                    self.session_factory,
-                    article.id,
-                    item.image_urls,
-                    config.collection.max_image_bytes,
-                )
-            count += 1
+            count += await self._save_item(snapshot, item, config, now)
         return count
+
+    async def _save_item(
+        self, snapshot: SourceSnapshot, item: FeedItem, config: AppConfig, now: datetime
+    ) -> bool:
+        try:
+            canonical = canonicalize_url(item.url)
+        except ValueError:
+            return False
+        if is_too_old(item.published_at, snapshot, config, now) or self._is_known(canonical):
+            return False
+        content = await self._content(item, config)
+        article = Article(
+            source_id=snapshot.id,
+            canonical_url=canonical,
+            url_hash=url_hash(canonical),
+            title=item.title,
+            author=item.author,
+            language=detect_language(f"{item.title} {content.text}", snapshot.language),
+            summary=item.summary,
+            html=content.html,
+            text=content.text,
+            published_at=item.published_at,
+            collected_at=now,
+        )
+        if not self._insert(article):
+            return False
+        if self.image_cache is not None and content.image_urls:
+            await self.image_cache.download_for_article(
+                self.session_factory,
+                article.id,
+                content.image_urls[:MAX_IMAGES_PER_ARTICLE],
+                config.collection.max_image_bytes,
+            )
+        return True
+
+    async def _content(self, item: FeedItem, config: AppConfig) -> ItemContent:
+        raw_html = item.html
+        text = await asyncio.to_thread(extract_text, raw_html) or item.summary
+        image_urls = item.image_urls
+        if len(text) < FULL_TEXT_THRESHOLD:
+            page = await self._page(item.url, config)
+            extracted = await asyncio.to_thread(extract_page, page)
+            page_text = await asyncio.to_thread(extract_text, extracted)
+            if len(page_text) > len(text) and matches_summary(page_text, item.summary):
+                raw_html, text = extracted, page_text
+            image_urls = image_urls or page_image_urls(page, item.url)
+        sanitized = sanitize_html(raw_html)
+        if not sanitized and text:
+            sanitized = f"<p>{html.escape(text)}</p>"
+        return ItemContent(sanitized, text, image_urls)
+
+    async def _page(self, url: str, config: AppConfig) -> str:
+        try:
+            page = await self._fetch(url, config.collection.max_response_bytes)
+        except FetchError:
+            return ""
+        return decode_page(page.body)
+
+    def _is_known(self, canonical: str) -> bool:
+        with self.session_factory() as session:
+            article = session.scalar(select(Article.id).where(Article.canonical_url == canonical))
+            purged = session.scalar(
+                select(PurgedUrl.id).where(PurgedUrl.url_hash == url_hash(canonical))
+            )
+        return article is not None or purged is not None
+
+    def _insert(self, article: Article) -> bool:
+        with self.session_factory() as session:
+            session.add(article)
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                return False
+        return True
 
     def _update_source(
         self,
@@ -273,3 +293,42 @@ class FeedCollector:
                 source.last_collected_at = datetime.now(UTC)
             source.updated_at = datetime.now(UTC)
             session.commit()
+
+
+def is_too_old(
+    published_at: datetime | None,
+    snapshot: SourceSnapshot,
+    config: AppConfig,
+    now: datetime,
+) -> bool:
+    if published_at is None:
+        return False
+    days = (
+        config.collection.first_collection_days
+        if snapshot.last_collected_at is None
+        else config.retention.purged_hash_days
+    )
+    return published_at < now - timedelta(days=days)
+
+
+def matches_summary(page_text: str, summary: str) -> bool:
+    words = summary.casefold().split()[:SUMMARY_SAMPLE_WORDS]
+    if len(words) < SHINGLE_WORDS * 2:
+        return True
+    haystack = " ".join(page_text.casefold().split())
+    shingles = [
+        " ".join(words[start : start + SHINGLE_WORDS])
+        for start in range(len(words) - SHINGLE_WORDS + 1)
+    ]
+    found = sum(shingle in haystack for shingle in shingles)
+    return found >= len(shingles) * SUMMARY_MATCH_RATIO
+
+
+def decode_page(body: bytes) -> str:
+    return str(decode_file(body))
+
+
+def extract_page(page: str) -> str:
+    if not page:
+        return ""
+    return trafilatura.extract(page, output_format="html", include_comments=False) or ""

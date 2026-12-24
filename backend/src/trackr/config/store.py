@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 import tomllib
@@ -13,6 +14,9 @@ from pydantic import ValidationError
 
 from trackr.config.models import AppConfig, SourceConfig
 
+logger = logging.getLogger("trackr.config")
+SHARED_FILE_MODE = 0o664
+
 
 class ConfigurationError(Exception):
     pass
@@ -22,6 +26,7 @@ class ConfigStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._current: AppConfig | None = None
+        self._seen: int | None = None
         self._lock = RLock()
 
     @classmethod
@@ -31,9 +36,23 @@ class ConfigStore:
 
     def current(self) -> AppConfig:
         with self._lock:
-            if self._current is not None:
+            if self._current is None:
+                return self.reload()
+            modified = self._modified()
+            if modified == self._seen:
                 return self._current
-            return self.reload()
+            try:
+                return self.reload()
+            except ConfigurationError as error:
+                logger.warning("keeping the last valid configuration: %s", error)
+                self._seen = modified
+                return self._current
+
+    def _modified(self) -> int | None:
+        try:
+            return self.path.stat().st_mtime_ns
+        except OSError:
+            return None
 
     def all_sources(self) -> list[SourceConfig]:
         config = self.current()
@@ -71,6 +90,7 @@ class ConfigStore:
             except (OSError, tomllib.TOMLDecodeError, ValidationError, ValueError) as error:
                 raise ConfigurationError(str(error)) from error
             self._current = config
+            self._seen = self._modified()
             return config
 
     def update(self, changes: Mapping[str, Any]) -> AppConfig:
@@ -83,6 +103,7 @@ class ConfigStore:
                 raise ConfigurationError(str(error)) from error
             self._write(candidate)
             self._current = candidate
+            self._seen = self._modified()
             return candidate
 
     def _write(self, config: AppConfig) -> None:
@@ -97,6 +118,7 @@ class ConfigStore:
                 temporary_file.write(tomli_w.dumps(document).encode("utf-8"))
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
+            temporary_path.chmod(SHARED_FILE_MODE)
             os.replace(temporary_path, self.path)
         except OSError as error:
             temporary_path.unlink(missing_ok=True)
@@ -105,7 +127,9 @@ class ConfigStore:
     @classmethod
     def _merge(cls, target: dict[str, Any], changes: Mapping[str, Any]) -> None:
         for key, value in changes.items():
-            if key in target and isinstance(target[key], dict) and isinstance(value, Mapping):
+            if value is None:
+                target.pop(key, None)
+            elif isinstance(value, Mapping) and isinstance(target.get(key), dict):
                 cls._merge(target[key], value)
             else:
                 target[key] = value

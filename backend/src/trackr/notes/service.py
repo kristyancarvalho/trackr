@@ -3,12 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-import trafilatura
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from trackr.db.models import Article, Highlight, Note, Translation
-from trackr.feeds.parser import sanitize_text
+from trackr.feeds.parser import translation_text
 
 
 class AnnotationError(ValueError):
@@ -38,9 +37,7 @@ def create_highlight(
             translation = session.get(Translation, translation_id)
             if translation is None or translation.article_id != article_id:
                 raise LookupError("translation not found for article")
-            content = sanitize_text(
-                trafilatura.extract(translation.html, output_format="txt") or translation.html
-            )
+            content = translation_text(translation.html)
         else:
             content = article.text
         start, end, detached = anchor(
@@ -77,9 +74,7 @@ def update_highlight(
         if highlight.translation_id is not None:
             translation = session.get(Translation, highlight.translation_id)
             if translation is not None:
-                content = sanitize_text(
-                    trafilatura.extract(translation.html, output_format="txt") or translation.html
-                )
+                content = translation_text(translation.html)
         start = changes.get("start", highlight.start)
         quoted_text = changes.get("quoted_text", highlight.quoted_text)
         end = changes.get("end", start + len(quoted_text))

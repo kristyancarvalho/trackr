@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,7 +11,7 @@ from urllib.parse import urljoin
 import feedparser
 import nh3
 import trafilatura
-from langdetect import detect
+from langdetect import DetectorFactory, detect
 from langdetect.lang_detect_exception import LangDetectException
 
 ALLOWED_TAGS = {
@@ -33,6 +34,8 @@ ALLOWED_TAGS = {
 }
 ALLOWED_ATTRIBUTES = {"a": {"href", "title"}}
 DISALLOWED_XML_DECLARATIONS = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+PARAGRAPH_PATTERN = re.compile(r"<p>(.*?)</p>", re.DOTALL)
+DetectorFactory.seed = 0
 
 
 @dataclass(frozen=True)
@@ -50,14 +53,18 @@ class ArticleImageParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.urls: list[str] = []
+        self.social_urls: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.casefold() != "img":
-            return
         attributes = dict(attrs)
-        source = attributes.get("src") or attributes.get("data-src")
-        if source:
-            self.urls.append(source)
+        if tag.casefold() == "img":
+            source = attributes.get("src") or attributes.get("data-src")
+            if source:
+                self.urls.append(source)
+        elif tag.casefold() == "meta" and attributes.get("property") == "og:image":
+            content = attributes.get("content")
+            if content:
+                self.social_urls.append(content)
 
 
 class FeedParseError(Exception):
@@ -68,52 +75,62 @@ def parse_feed(payload: bytes, feed_url: str | None = None) -> list[FeedItem]:
     if DISALLOWED_XML_DECLARATIONS.search(payload):
         raise FeedParseError("feed contains a forbidden XML declaration")
     parsed: Any = feedparser.parse(payload)
-    entries: list[FeedItem] = []
-    for entry in parsed.entries:
-        link = str(entry.get("link", "")).strip()
-        if feed_url:
-            link = urljoin(feed_url, link)
-        title = str(entry.get("title", "")).strip()
-        if not link or not title:
-            continue
-        raw_html = ""
-        content = entry.get("content")
-        if isinstance(content, list) and content and isinstance(content[0], dict):
-            raw_html = str(content[0].get("value", ""))
-        if not raw_html:
-            raw_html = str(entry.get("summary", ""))
-        image_parser = ArticleImageParser()
-        image_parser.feed(raw_html)
-        image_urls = [
-            urljoin(feed_url, value) if feed_url else value for value in image_parser.urls
-        ]
-        for media in entry.get("media_content", []):
-            if isinstance(media, dict) and media.get("url"):
-                source = str(media["url"])
-                image_urls.append(urljoin(feed_url, source) if feed_url else source)
-        summary = sanitize_text(str(entry.get("summary", "")))
-        extracted = (
-            trafilatura.extract(raw_html, output_format="html", include_comments=False)
-            if raw_html
-            else None
-        )
-        sanitized_html = sanitize_html(extracted or raw_html)
-        published_at = parse_published(entry.get("published_parsed") or entry.get("updated_parsed"))
-        author_value = entry.get("author")
-        entries.append(
-            FeedItem(
-                title=sanitize_text(title),
-                url=link,
-                author=sanitize_text(str(author_value)) if author_value else None,
-                summary=summary,
-                html=sanitized_html,
-                published_at=published_at,
-                image_urls=tuple(dict.fromkeys(image_urls)),
-            )
-        )
+    candidates = (parse_entry(entry, feed_url or "") for entry in parsed.entries)
+    entries = [item for item in candidates if item is not None]
     if getattr(parsed, "bozo", False) and not entries:
         raise FeedParseError(str(getattr(parsed, "bozo_exception", "invalid feed")))
     return entries
+
+
+def parse_entry(entry: Any, feed_url: str) -> FeedItem | None:
+    link = str(entry.get("link", "")).strip()
+    title = str(entry.get("title", "")).strip()
+    if not link or not title:
+        return None
+    raw_html = entry_html(entry)
+    extracted = (
+        trafilatura.extract(raw_html, output_format="html", include_comments=False)
+        if raw_html
+        else None
+    )
+    author = entry.get("author")
+    return FeedItem(
+        title=sanitize_text(title),
+        url=urljoin(feed_url, link),
+        author=sanitize_text(str(author)) if author else None,
+        summary=sanitize_text(str(entry.get("summary", ""))),
+        html=sanitize_html(extracted or raw_html),
+        published_at=parse_published(
+            entry.get("published_parsed") or entry.get("updated_parsed")
+        ),
+        image_urls=entry_image_urls(entry, raw_html, feed_url),
+    )
+
+
+def entry_html(entry: Any) -> str:
+    content = entry.get("content")
+    if isinstance(content, list) and content and isinstance(content[0], dict):
+        value = str(content[0].get("value", ""))
+        if value:
+            return value
+    return str(entry.get("summary", ""))
+
+
+def entry_image_urls(entry: Any, raw_html: str, feed_url: str) -> tuple[str, ...]:
+    parser = ArticleImageParser()
+    parser.feed(raw_html)
+    media = [
+        str(item["url"])
+        for item in entry.get("media_content", [])
+        if isinstance(item, dict) and item.get("url")
+    ]
+    return tuple(dict.fromkeys(urljoin(feed_url, value) for value in [*parser.urls, *media]))
+
+
+def page_image_urls(page_html: str, page_url: str) -> tuple[str, ...]:
+    parser = ArticleImageParser()
+    parser.feed(page_html)
+    return tuple(urljoin(page_url, value) for value in parser.social_urls[:1])
 
 
 def sanitize_html(value: str) -> str:
@@ -127,7 +144,18 @@ def sanitize_html(value: str) -> str:
 
 
 def sanitize_text(value: str) -> str:
-    return nh3.clean(value, tags=set(), strip_comments=True).strip()
+    return html.unescape(nh3.clean(value, tags=set(), strip_comments=True)).strip()
+
+
+def extract_text(value: str) -> str:
+    if not value:
+        return ""
+    return sanitize_text(trafilatura.extract(value, output_format="txt") or "")
+
+
+def translation_text(value: str) -> str:
+    paragraphs = [html.unescape(part) for part in PARAGRAPH_PATTERN.findall(value)]
+    return "\n\n".join(paragraphs) if paragraphs else sanitize_text(value)
 
 
 def parse_published(value: Any) -> datetime | None:
@@ -143,6 +171,6 @@ def detect_language(text: str, fallback: str) -> str:
     if len(text.strip()) < 30:
         return fallback
     try:
-        return cast(str, detect(text))
+        return cast(str, detect(text)).split("-")[0]
     except LangDetectException:
         return fallback
