@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-24
 
 - Add a self-hosted Python backend with SQLite, full-text search, feed collection, ranking, image cache, and retention.
 - Add the GTK4 and libadwaita desktop app in Go with article filters, reading, translation, highlights, notes, and source preferences.
