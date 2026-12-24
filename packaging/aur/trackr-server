@@ -5,8 +5,8 @@ share=${TRACKR_SHARE:-/usr/share/trackr}
 server=${XDG_DATA_HOME:-$HOME/.local/share}/trackr/server
 
 case ${1:-} in
-  setup | down | logs | backup) targets=$1 ;;
-  up) targets='setup up' ;;
+  setup | down | logs | backup) set -- "$1" ;;
+  up) set -- setup up ;;
   *)
     printf '%s\n' 'usage: trackr-server setup|up|down|logs|backup' >&2
     exit 2
@@ -15,7 +15,7 @@ esac
 
 mkdir -p "$server/config"
 rm -rf "$server/backend"
-cp -r --no-preserve=mode "$share/backend" "$share/Makefile" "$share/compose.yaml" "$server/"
+cp -R --no-preserve=mode "$share/backend" "$share/Makefile" "$share/compose.yaml" "$server/"
 cp --no-preserve=mode "$share/config/trackr.example.toml" "$server/config/"
 
-exec make -C "$server" $targets
+exec make -C "$server" "$@"
