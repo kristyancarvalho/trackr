@@ -17,10 +17,17 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+const (
+	requestTimeout = 30 * time.Second
+	longTimeout    = 15 * time.Minute
+	pageSize       = "50"
+)
+
 type Client struct {
 	baseURL  string
 	token    string
 	http     *http.Client
+	long     *http.Client
 	articles singleflight.Group
 }
 
@@ -72,6 +79,7 @@ type Translation struct {
 	Language string `json:"language"`
 	Title    string `json:"title"`
 	HTML     string `json:"html"`
+	Text     string `json:"text"`
 }
 
 type ArticlePage struct {
@@ -110,40 +118,45 @@ func New(baseURL, token string) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		token:   token,
-		http:    &http.Client{Timeout: 30 * time.Second},
+		http:    &http.Client{Timeout: requestTimeout},
+		long:    &http.Client{Timeout: longTimeout},
 	}
 }
 
-func (client *Client) Articles(ctx context.Context, query, tag, language string, source int, saved, favorite, unread, annotated bool) (ArticlePage, error) {
-	values := url.Values{"limit": {"80"}}
-	if query != "" {
-		values.Set("q", query)
+type ArticleQuery struct {
+	Search    string
+	Tag       string
+	Language  string
+	Cursor    string
+	Source    int
+	Saved     bool
+	Favorite  bool
+	Unread    bool
+	Annotated bool
+}
+
+func (query ArticleQuery) values() url.Values {
+	values := url.Values{"limit": {pageSize}}
+	texts := map[string]string{"q": query.Search, "tag": query.Tag, "language": query.Language, "cursor": query.Cursor}
+	for key, value := range texts {
+		if value != "" {
+			values.Set(key, value)
+		}
 	}
-	if tag != "" {
-		values.Set("tag", tag)
+	flags := map[string]bool{"saved": query.Saved, "favorite": query.Favorite, "unread": query.Unread, "annotated": query.Annotated}
+	for key, enabled := range flags {
+		if enabled {
+			values.Set(key, "true")
+		}
 	}
-	if language != "" {
-		values.Set("language", language)
+	if query.Source > 0 {
+		values.Set("source", strconv.Itoa(query.Source))
 	}
-	if source > 0 {
-		values.Set("source", strconv.Itoa(source))
-	}
-	if saved {
-		values.Set("saved", "true")
-	}
-	if favorite {
-		values.Set("favorite", "true")
-	}
-	if unread {
-		values.Set("unread", "true")
-	}
-	if annotated {
-		values.Set("annotated", "true")
-	}
-	if saved || favorite || annotated {
-		values.Set("min_score", "0")
-	}
-	return do[ArticlePage](client, ctx, http.MethodGet, "/articles?"+values.Encode(), nil)
+	return values
+}
+
+func (client *Client) Articles(ctx context.Context, query ArticleQuery) (ArticlePage, error) {
+	return do[ArticlePage](client, ctx, http.MethodGet, "/articles?"+query.values().Encode(), nil)
 }
 
 func (client *Client) Article(ctx context.Context, id int) (Article, error) {
@@ -209,15 +222,15 @@ func (client *Client) PatchConfig(ctx context.Context, values map[string]any) er
 }
 
 func (client *Client) Translate(ctx context.Context, articleID int, language string) (Translation, error) {
-	return do[Translation](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/translations", articleID), map[string]string{"language": language})
+	return send[Translation](client, client.long, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/translations", articleID), map[string]string{"language": language})
 }
 
 func (client *Client) CreateHighlight(ctx context.Context, articleID, start, end int, quoted string, translationID *int) (Highlight, error) {
-	return do[Highlight](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/highlights", articleID), map[string]any{"start": start, "end": end, "quoted_text": quoted, "color": "yellow", "translation_id": translationID})
+	return do[Highlight](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/highlights", articleID), map[string]any{"start": start, "end": end, "quoted_text": quoted, "color": "gray", "translation_id": translationID})
 }
 
-func (client *Client) CreateNote(ctx context.Context, articleID int, markdown string) (Note, error) {
-	return do[Note](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/notes", articleID), map[string]string{"markdown": markdown})
+func (client *Client) CreateNote(ctx context.Context, articleID int, markdown string, highlightID *int) (Note, error) {
+	return do[Note](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/notes", articleID), map[string]any{"markdown": markdown, "highlight_id": highlightID})
 }
 
 func (client *Client) Notes(ctx context.Context) ([]Note, error) {
@@ -235,7 +248,7 @@ func (client *Client) DeleteNote(ctx context.Context, id int) error {
 }
 
 func (client *Client) Collect(ctx context.Context) error {
-	_, err := do[map[string]any](client, ctx, http.MethodPost, "/collect", map[string]any{})
+	_, err := send[map[string]any](client, client.long, ctx, http.MethodPost, "/collect", map[string]any{})
 	return err
 }
 
@@ -244,7 +257,7 @@ func (client *Client) Media(ctx context.Context, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+client.token)
+	client.authorize(request)
 	response, err := client.http.Do(request)
 	if err != nil {
 		return nil, err
@@ -261,7 +274,7 @@ func (client *Client) Events(ctx context.Context, output chan<- string) error {
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Authorization", "Bearer "+client.token)
+	client.authorize(request)
 	request.Header.Set("Accept", "text/event-stream")
 	streamClient := &http.Client{
 		Transport:     client.http.Transport,
@@ -295,7 +308,15 @@ func (client *Client) Events(ctx context.Context, output chan<- string) error {
 	return scanner.Err()
 }
 
+func (client *Client) authorize(request *http.Request) {
+	request.Header.Set("Authorization", "Bearer "+client.token)
+}
+
 func do[T any](client *Client, ctx context.Context, method, path string, body any) (T, error) {
+	return send[T](client, client.http, ctx, method, path, body)
+}
+
+func send[T any](client *Client, transport *http.Client, ctx context.Context, method, path string, body any) (T, error) {
 	var result T
 	var requestBody io.Reader
 	if body != nil {
@@ -309,12 +330,12 @@ func do[T any](client *Client, ctx context.Context, method, path string, body an
 	if err != nil {
 		return result, err
 	}
-	request.Header.Set("Authorization", "Bearer "+client.token)
+	client.authorize(request)
 	request.Header.Set("Accept", "application/json")
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	response, err := client.http.Do(request)
+	response, err := transport.Do(request)
 	if err != nil {
 		return result, err
 	}

@@ -21,6 +21,13 @@ var messages = map[string]map[string]string{
 		"source_name": "Source name", "source_url": "Feed URL", "source_language": "Language",
 		"source_category": "Category", "add_source": "Add source", "source_saved": "Source added",
 		"reconnecting": "Backend unavailable. Reconnecting…",
+		"saved_mark":   "Saved",
+		"load_more":    "Load more", "back": "Back", "filters": "Filters",
+		"select_text":     "Select text before creating a highlight",
+		"integer_fields":  "Retention and minimum score must be integers",
+		"key_detected":    "Provider key detected in the environment.",
+		"key_missing":     "Set this variable in .env to enable the provider:",
+		"choose_provider": "Choose a provider and model.",
 	},
 	"pt-BR": {
 		"new": "Novas", "saved": "Salvas", "favorites": "Favoritas", "annotated": "Anotadas",
@@ -42,6 +49,13 @@ var messages = map[string]map[string]string{
 		"source_name": "Nome da fonte", "source_url": "URL do feed", "source_language": "Idioma",
 		"source_category": "Categoria", "add_source": "Adicionar fonte", "source_saved": "Fonte adicionada",
 		"reconnecting": "Backend indisponível. Reconectando…",
+		"saved_mark":   "Salva",
+		"load_more":    "Carregar mais", "back": "Voltar", "filters": "Filtros",
+		"select_text":     "Selecione um texto antes de destacar",
+		"integer_fields":  "Retenção e pontuação mínima devem ser números inteiros",
+		"key_detected":    "Chave do provedor detectada no ambiente.",
+		"key_missing":     "Defina esta variável no .env para habilitar o provedor:",
+		"choose_provider": "Escolha um provedor e um modelo.",
 	},
 }
 
