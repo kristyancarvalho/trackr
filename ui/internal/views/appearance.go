@@ -15,6 +15,10 @@ const interfaceStyle = `
 @define-color accent_color mix(@window_fg_color, @window_bg_color, 0.2);
 .nav-row { font-weight: normal; }
 button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color, 0.16); font-weight: bold; }
+.reading-progress trough, .reading-progress progress { min-height: 3px; border-radius: 0; border: none; }
+.reading-progress trough { background: alpha(@window_fg_color, 0.08); }
+.reading-progress progress { background: alpha(@window_fg_color, 0.75); }
+.translation-bar { padding: 6px 12px; background: alpha(@window_fg_color, 0.07); }
 .article-list { background: transparent; }
 .article-list > row { border-radius: 10px; border-bottom: 1px solid alpha(@window_fg_color, 0.08); }
 .article-list > row:selected { background: alpha(@window_fg_color, 0.14); }

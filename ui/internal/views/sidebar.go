@@ -25,6 +25,7 @@ type sidebar struct {
 	tags      *gtk.Box
 	languages *gtk.Box
 	active    *gtk.Button
+	entries   map[string]gtk.Widgetter
 }
 
 func (view *Window) buildSidebar() gtk.Widgetter {
@@ -39,11 +40,14 @@ func (view *Window) buildSidebar() gtk.Widgetter {
 		{"starred-symbolic", filter{key: "favorites", query: api.ArticleQuery{Favorite: true}}},
 		{"document-edit-symbolic", filter{key: "annotated", query: api.ArticleQuery{Annotated: true}}},
 		{"view-list-symbolic", filter{key: "all"}},
+		{"document-open-recent-symbolic", filter{key: "history", query: api.ArticleQuery{History: true}}},
 	}
+	view.sidebar.entries = map[string]gtk.Widgetter{}
 	for _, entry := range entries {
 		button, caption := view.navButton(entry.icon, entry.item)
 		view.localize(func() { caption.SetText(view.text(entry.item.key)) })
 		box.Append(button)
+		view.sidebar.entries[entry.item.key] = button
 	}
 	view.sidebar.tags = view.section(box, "bookmark-new-symbolic", "tags", true)
 	view.sidebar.sources = view.section(box, "network-server-symbolic", "sources", true)
@@ -65,6 +69,7 @@ func (view *Window) section(parent *gtk.Box, icon, key string, expanded bool) *g
 	expander.SetExpanded(expanded)
 	expander.SetMarginTop(12)
 	parent.Append(expander)
+	view.sidebar.entries[key] = expander
 	return content
 }
 
@@ -161,6 +166,23 @@ func (view *Window) selectFilter(item filter) {
 	view.listView.SetShowSidebar(true)
 	view.showListTitle()
 	view.reload()
+}
+
+var sidebarKeys = []string{"new", "saved", "favorites", "annotated", "all", "history", "tags", "sources", "languages"}
+
+func (view *Window) applyHiddenSidebar(value any) {
+	view.hiddenSidebar = map[string]bool{}
+	items, _ := value.([]any)
+	for _, item := range items {
+		view.hiddenSidebar[stringValue(item)] = true
+	}
+	view.showSidebarEntries()
+}
+
+func (view *Window) showSidebarEntries() {
+	for key, widget := range view.sidebar.entries {
+		gtk.BaseWidget(widget).SetVisible(!view.hiddenSidebar[key])
+	}
 }
 
 func languageName(code string) string {

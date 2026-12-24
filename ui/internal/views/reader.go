@@ -19,7 +19,11 @@ const (
 )
 
 type reader struct {
-	pages       *gtk.Stack
+	pages    *gtk.Stack
+	progress *gtk.ProgressBar
+
+	translationBar translationBar
+
 	clamp       *adw.Clamp
 	cover       *gtk.Box
 	title       *gtk.Label
@@ -41,6 +45,12 @@ func (view *Window) buildReader() gtk.Widgetter {
 	box := gtk.NewBox(gtk.OrientationVertical, 0)
 	box.AddCSSClass("reader-surface")
 	box.Append(view.buildActions())
+	view.reader.progress = gtk.NewProgressBar()
+	view.reader.progress.AddCSSClass("reading-progress")
+	view.reader.progress.SetVisible(false)
+	view.localize(func() { view.reader.progress.SetTooltipText(view.text("reading_progress")) })
+	box.Append(view.reader.progress)
+	box.Append(view.buildTranslationBar())
 	view.reader.pages = gtk.NewStack()
 	view.reader.pages.SetVExpand(true)
 	view.reader.pages.AddNamed(view.buildEmptyPage(), emptyPage)
@@ -84,7 +94,20 @@ func (view *Window) buildArticlePage() gtk.Widgetter {
 	viewport.SetScrollToFocus(false)
 	viewport.SetChild(view.reader.clamp)
 	view.reader.scroller = scrolled(viewport)
+	position := view.reader.scroller.VAdjustment()
+	position.ConnectValueChanged(view.showProgress)
+	position.ConnectChanged(view.showProgress)
 	return view.reader.scroller
+}
+
+func (view *Window) showProgress() {
+	position := view.reader.scroller.VAdjustment()
+	scrollable := position.Upper() - position.PageSize()
+	fraction := 1.0
+	if scrollable > 0 {
+		fraction = min(max(position.Value()/scrollable, 0), 1)
+	}
+	view.reader.progress.SetFraction(fraction)
 }
 
 func (view *Window) buildActions() gtk.Widgetter {
@@ -128,7 +151,7 @@ func (view *Window) openArticle(id int) {
 	view.reader.requested = id
 	request(view, func(ctx context.Context) (api.Article, error) {
 		article, err := view.client.Article(ctx, id)
-		if err != nil || article.Read {
+		if err != nil {
 			return article, err
 		}
 		_, err = view.client.PatchArticle(ctx, id, map[string]bool{"read": true})
@@ -150,7 +173,7 @@ func (view *Window) showArticle(article api.Article) {
 	offset := view.reader.scroller.VAdjustment().Value()
 	view.reader.article = &article
 	if changed {
-		view.reader.translation = nil
+		view.reader.translation = view.preferredTranslation(article)
 		view.closeComposer()
 		offset = 0
 	}
@@ -166,9 +189,12 @@ func (view *Window) renderSelected() {
 	article := view.reader.article
 	if article == nil {
 		view.reader.pages.SetVisibleChildName(emptyPage)
+		view.reader.progress.SetVisible(false)
 		return
 	}
 	view.reader.pages.SetVisibleChildName(articlePage)
+	view.reader.progress.SetVisible(true)
+	view.showTranslationState()
 	view.renderMarks(*article)
 	view.renderText(*article)
 	view.renderImages(*article)
