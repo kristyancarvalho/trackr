@@ -23,6 +23,10 @@ Use Translate from an article. The article is translated in parts, up to three r
 
 The app uses OpenAI-compatible chat completions for OpenRouter, Hugging Face, OpenAI, and custom providers. Anthropic and Google use their native messages APIs. Refer to the provider documentation for supported model names and account limits: [OpenRouter](https://openrouter.ai/docs/quickstart), [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index), [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Anthropic](https://platform.claude.com/docs/en/api/messages), and [Gemini](https://ai.google.dev/api/generate-content).
 
+## TL;DR
+
+The TL;DR button above an article asks the configured provider for three to five points in the translation language. Only the title and up to 20,000 characters of the article are sent; notes and highlights are not. The summary is saved and shown again without a new request. It may be wrong: check the article.
+
 ## AI re-ranking
 
 Rule-based ranking always runs first. AI re-ranking is off by default. When enabled, trackr sends article titles and short summaries to the selected provider, stores returned scores, and limits requests to 100 articles per day. Usage is tracked in SQLite.
