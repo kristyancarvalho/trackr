@@ -1,0 +1,340 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+)
+
+type Client struct {
+	baseURL  string
+	token    string
+	http     *http.Client
+	articles singleflight.Group
+}
+
+type Article struct {
+	ID           int           `json:"id"`
+	Title        string        `json:"title"`
+	Author       string        `json:"author"`
+	Language     string        `json:"language"`
+	Summary      string        `json:"summary"`
+	HTML         string        `json:"html"`
+	Text         string        `json:"text"`
+	URL          string        `json:"url"`
+	Score        int           `json:"score"`
+	Read         bool          `json:"read"`
+	Saved        bool          `json:"saved"`
+	Favorite     bool          `json:"favorite"`
+	Tags         []string      `json:"tags"`
+	Images       []Image       `json:"images"`
+	Highlights   []Highlight   `json:"highlights"`
+	Notes        []Note        `json:"notes"`
+	Translations []Translation `json:"translations"`
+}
+
+type Image struct {
+	ID  int    `json:"id"`
+	URL string `json:"url"`
+}
+
+type Highlight struct {
+	ID            int    `json:"id"`
+	TranslationID *int   `json:"translation_id"`
+	Start         int    `json:"start"`
+	End           int    `json:"end"`
+	QuotedText    string `json:"quoted_text"`
+	Context       string `json:"context"`
+	Color         string `json:"color"`
+	Detached      bool   `json:"detached"`
+}
+
+type Note struct {
+	ID          int    `json:"id"`
+	ArticleID   int    `json:"article_id"`
+	HighlightID *int   `json:"highlight_id"`
+	Markdown    string `json:"markdown"`
+}
+
+type Translation struct {
+	ID       int    `json:"id"`
+	Language string `json:"language"`
+	Title    string `json:"title"`
+	HTML     string `json:"html"`
+}
+
+type ArticlePage struct {
+	Items      []Article `json:"items"`
+	NextCursor string    `json:"next_cursor"`
+}
+
+type Source struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Language  string `json:"language"`
+	Enabled   bool   `json:"enabled"`
+	LastError string `json:"last_error"`
+}
+
+type Tag struct {
+	ID       int      `json:"id"`
+	Name     string   `json:"name"`
+	Keywords []string `json:"keywords"`
+}
+
+type Provider struct {
+	Name       string `json:"name"`
+	Configured bool   `json:"configured"`
+	KeyPresent bool   `json:"key_present"`
+	APIKeyEnv  string `json:"api_key_env"`
+	BaseURL    string `json:"base_url"`
+}
+
+type APIError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func New(baseURL, token string) *Client {
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		token:   token,
+		http:    &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+func (client *Client) Articles(ctx context.Context, query, tag, language string, source int, saved, favorite, unread, annotated bool) (ArticlePage, error) {
+	values := url.Values{"limit": {"80"}}
+	if query != "" {
+		values.Set("q", query)
+	}
+	if tag != "" {
+		values.Set("tag", tag)
+	}
+	if language != "" {
+		values.Set("language", language)
+	}
+	if source > 0 {
+		values.Set("source", strconv.Itoa(source))
+	}
+	if saved {
+		values.Set("saved", "true")
+	}
+	if favorite {
+		values.Set("favorite", "true")
+	}
+	if unread {
+		values.Set("unread", "true")
+	}
+	if annotated {
+		values.Set("annotated", "true")
+	}
+	if saved || favorite || annotated {
+		values.Set("min_score", "0")
+	}
+	return do[ArticlePage](client, ctx, http.MethodGet, "/articles?"+values.Encode(), nil)
+}
+
+func (client *Client) Article(ctx context.Context, id int) (Article, error) {
+	value, err, _ := client.articles.Do(strconv.Itoa(id), func() (any, error) {
+		return do[Article](client, ctx, http.MethodGet, articlePath(id), nil)
+	})
+	if err != nil {
+		return Article{}, err
+	}
+	article, ok := value.(Article)
+	if !ok {
+		return Article{}, errors.New("article request returned an invalid response")
+	}
+	return article, nil
+}
+
+func (client *Client) PatchArticle(ctx context.Context, id int, changes map[string]bool) (Article, error) {
+	return do[Article](client, ctx, http.MethodPatch, articlePath(id), changes)
+}
+
+func (client *Client) Sources(ctx context.Context) ([]Source, error) {
+	return do[[]Source](client, ctx, http.MethodGet, "/sources", nil)
+}
+
+func (client *Client) CreateSource(ctx context.Context, name, address, language, category string) (Source, error) {
+	return do[Source](client, ctx, http.MethodPost, "/sources", map[string]string{
+		"name": name, "url": address, "language": language, "category": category,
+	})
+}
+
+func (client *Client) PatchSource(ctx context.Context, id int, enabled bool) (Source, error) {
+	return do[Source](client, ctx, http.MethodPatch, fmt.Sprintf("/sources/%d", id), map[string]bool{"enabled": enabled})
+}
+
+func (client *Client) Tags(ctx context.Context) ([]Tag, error) {
+	return do[[]Tag](client, ctx, http.MethodGet, "/tags", nil)
+}
+
+func (client *Client) CreateTag(ctx context.Context, name string, keywords []string) (Tag, error) {
+	return do[Tag](client, ctx, http.MethodPost, "/tags", map[string]any{"name": name, "keywords": keywords})
+}
+
+func (client *Client) PatchTag(ctx context.Context, id int, name string, keywords []string) (Tag, error) {
+	return do[Tag](client, ctx, http.MethodPatch, fmt.Sprintf("/tags/%d", id), map[string]any{"name": name, "keywords": keywords})
+}
+
+func (client *Client) DeleteTag(ctx context.Context, id int) error {
+	_, err := do[map[string]bool](client, ctx, http.MethodDelete, fmt.Sprintf("/tags/%d", id), nil)
+	return err
+}
+
+func (client *Client) Providers(ctx context.Context) ([]Provider, error) {
+	return do[[]Provider](client, ctx, http.MethodGet, "/providers", nil)
+}
+
+func (client *Client) Config(ctx context.Context) (map[string]any, error) {
+	return do[map[string]any](client, ctx, http.MethodGet, "/config", nil)
+}
+
+func (client *Client) PatchConfig(ctx context.Context, values map[string]any) error {
+	_, err := do[map[string]any](client, ctx, http.MethodPatch, "/config", values)
+	return err
+}
+
+func (client *Client) Translate(ctx context.Context, articleID int, language string) (Translation, error) {
+	return do[Translation](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/translations", articleID), map[string]string{"language": language})
+}
+
+func (client *Client) CreateHighlight(ctx context.Context, articleID, start, end int, quoted string, translationID *int) (Highlight, error) {
+	return do[Highlight](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/highlights", articleID), map[string]any{"start": start, "end": end, "quoted_text": quoted, "color": "yellow", "translation_id": translationID})
+}
+
+func (client *Client) CreateNote(ctx context.Context, articleID int, markdown string) (Note, error) {
+	return do[Note](client, ctx, http.MethodPost, fmt.Sprintf("/articles/%d/notes", articleID), map[string]string{"markdown": markdown})
+}
+
+func (client *Client) Notes(ctx context.Context) ([]Note, error) {
+	return do[[]Note](client, ctx, http.MethodGet, "/notes", nil)
+}
+
+func (client *Client) DeleteHighlight(ctx context.Context, id int) error {
+	_, err := do[map[string]bool](client, ctx, http.MethodDelete, fmt.Sprintf("/highlights/%d", id), nil)
+	return err
+}
+
+func (client *Client) DeleteNote(ctx context.Context, id int) error {
+	_, err := do[map[string]bool](client, ctx, http.MethodDelete, fmt.Sprintf("/notes/%d", id), nil)
+	return err
+}
+
+func (client *Client) Collect(ctx context.Context) error {
+	_, err := do[map[string]any](client, ctx, http.MethodPost, "/collect", map[string]any{})
+	return err
+}
+
+func (client *Client) Media(ctx context.Context, path string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.baseURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+client.token)
+	response, err := client.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, fmt.Errorf("image request returned HTTP %d", response.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(response.Body, 10_000_001))
+}
+
+func (client *Client) Events(ctx context.Context, output chan<- string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.baseURL+"/events", nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+client.token)
+	request.Header.Set("Accept", "text/event-stream")
+	streamClient := &http.Client{
+		Transport:     client.http.Transport,
+		CheckRedirect: client.http.CheckRedirect,
+		Jar:           client.http.Jar,
+	}
+	response, err := streamClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("event stream returned HTTP %d", response.StatusCode)
+	}
+	select {
+	case output <- "":
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	scanner := bufio.NewScanner(response.Body)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.HasPrefix(line, "event: ") {
+			select {
+			case output <- strings.TrimPrefix(line, "event: "):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	return scanner.Err()
+}
+
+func do[T any](client *Client, ctx context.Context, method, path string, body any) (T, error) {
+	var result T
+	var requestBody io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return result, err
+		}
+		requestBody = bytes.NewReader(encoded)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, client.baseURL+path, requestBody)
+	if err != nil {
+		return result, err
+	}
+	request.Header.Set("Authorization", "Bearer "+client.token)
+	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	response, err := client.http.Do(request)
+	if err != nil {
+		return result, err
+	}
+	defer response.Body.Close()
+	var envelope struct {
+		Data  T         `json:"data"`
+		Error *APIError `json:"error"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 5_000_001)).Decode(&envelope); err != nil {
+		return result, err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		if envelope.Error != nil && envelope.Error.Message != "" {
+			return result, errors.New(envelope.Error.Message)
+		}
+		return result, fmt.Errorf("request returned HTTP %s", strconv.Itoa(response.StatusCode))
+	}
+	return envelope.Data, nil
+}
+
+func articlePath(id int) string {
+	return fmt.Sprintf("/articles/%d", id)
+}
