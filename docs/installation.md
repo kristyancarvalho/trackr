@@ -30,5 +30,5 @@ make ui-install
 | `check` | Lint and type check |
 | `test` | Run the tests |
 | `ui-build` | Build the interface in a container |
-| `ui-install` | Install the binary, desktop entry and icon for the current user |
+| `ui-install` | Install the binary and desktop entry for the current user |
 | `backup` | Copy the database and images |

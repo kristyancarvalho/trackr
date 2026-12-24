@@ -1,53 +1,37 @@
 # Branding
 
-## Faro
+## Logo
 
-Faro is a fennec fox. The oversized ears pick up signals from far away, which is the job of trackr: hearing relevant news wherever and in whatever language it appears. *Faro* is Portuguese for a keen sense of smell.
-
-## Assets
+The logo is the wordmark `trackr.`: the name followed by a period in a different color. There is no symbol, mascot or banner.
 
 | File | Use |
 |---|---|
-| [`assets/logo.svg`](assets/logo.svg), [`assets/logo.png`](assets/logo.png) | App icon and avatar |
-| [`assets/banner.svg`](assets/banner.svg), [`assets/banner.png`](assets/banner.png) | README and social preview |
+| [`assets/trackr.svg`](assets/trackr.svg) | README and any brand material |
+
+The text is stored as outlines, so no font needs to be installed. The word turns white when the reader prefers a dark color scheme.
 
 ## Colors
 
-Color belongs to the logo only. Everything else is black, white and gray.
-
-### Logo
-
-| Name | Hex |
-|---|---|
-| Sand | `#F2B863` |
-| Ember | `#E4733A` |
-| Cream | `#FFF3DC` |
-| Black | `#111111` |
-
-### Everything else
+Only the period has color. Everything else is black, white and gray.
 
 | Name | Hex | Use |
 |---|---|---|
-| Black | `#111111` | Backgrounds |
-| White | `#FFFFFF` | Primary text on black |
-| Light gray | `#C9C9C9` | Secondary text |
+| Ember | `#E4733A` | The period |
+| Black | `#111111` | Word on light backgrounds |
+| White | `#FFFFFF` | Word on dark backgrounds |
+| Light gray | `#C9C9C9` | Secondary text on black |
 | Gray | `#808080` | Details |
 
 ## Typography
 
-| Font | Use |
-|---|---|
-| Space Grotesk | Wordmark and headings in brand material |
-| IBM Plex Mono | Small technical lines in brand material |
-
-Both are under the SIL Open Font License. The banner carries the text as outlines, so no font needs to be installed.
+The wordmark is set in Space Grotesk Bold, under the SIL Open Font License.
 
 ## Voice
 
-Curious, direct and light. Short sentences, no hype. Faro may appear in empty states and errors, never in the way of reading.
+Curious, direct and light. Short sentences, no hype.
 
 ## Usage
 
-- Keep the logo on its black background or on the black banner.
-- Do not stretch, rotate or recolor it.
-- Leave clear space of at least one eighth of its width.
+- Write the name in lowercase.
+- Do not stretch, rotate or recolor the wordmark.
+- Leave clear space of at least the height of the letter `r` around it.
