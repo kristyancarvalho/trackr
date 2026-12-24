@@ -47,5 +47,5 @@ flowchart LR
 - The interface holds no data of its own. It reads and writes through the API.
 - The API listens on `127.0.0.1` by default and requires a token.
 - Only the backend talks to news sources and AI providers.
-- The desktop app uses GTK text widgets and local pictures to display sanitized article content; it does not embed a web view.
+- The desktop app shows the extracted plain text of an article in a GTK text widget, with cached images above it; it does not embed a web view or render HTML.
 - Provider keys are read from the backend environment and never returned by the API.

@@ -8,6 +8,7 @@ The backend runs in Docker. The GTK app builds in a Debian container and install
 - `make`
 - A Linux desktop with GTK 4 and libadwaita runtime libraries
 - Docker access to build the desktop app
+- Fonts for the scripts you want to read, such as `noto-fonts-cjk` on Arch or `fonts-noto-cjk` on Debian for Chinese, Japanese and Korean
 
 ## Install
 
@@ -19,7 +20,9 @@ make up
 make ui-install
 ```
 
-`make setup` creates `.env`, `config/trackr.toml`, and `~/.config/trackr/ui.env` without overwriting existing files. Add optional AI keys to `.env`. The app appears in the desktop application menu as `trackr.`.
+`make setup` creates `.env`, `config/trackr.toml`, and `~/.config/trackr/ui.env` without overwriting existing files. It also records your group id as `TRACKR_GID` in `.env` and makes `config/` group-writable, so preferences saved from the app can be written back to `trackr.toml`.
+
+Add optional AI keys to `.env`. The app appears in the desktop application menu as `trackr.`.
 
 The backend health endpoint is available at `http://127.0.0.1:8000/health`. The API listens only on loopback by default.
 

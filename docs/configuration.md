@@ -46,7 +46,9 @@ weight = 1.0
 
 ## Rules
 
-- Changes made in the interface are written back to `trackr.toml`.
+- Changes made in the interface are written back to `trackr.toml`. Edits you make by hand are picked up without restarting.
+- The interface language is `system`, `en` or `pt-BR`.
+- Tag keywords match whole words, without regard to case.
 - An invalid file is rejected with the reason, and the last valid configuration stays in use.
 - Keys are referenced by environment variable name and never written to `trackr.toml`.
 - Provider base URLs are optional for the built-in services and required for custom OpenAI-compatible providers.

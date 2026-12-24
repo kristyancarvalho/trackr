@@ -22,3 +22,5 @@ Scopes: `repo`, `config`, `api`, `feeds`, `ranking`, `tags`, `ai`, `articles`, `
 | Interface | gofmt, go vet, go test |
 
 `make check` runs backend lint and strict type checks plus interface lint and vet. `make test` runs backend and Go tests. `make ui-build` compiles the native app in a container with GTK and libadwaita.
+
+Tests use fixtures and do not reach the network or AI providers.
