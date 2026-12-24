@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/diamondburned/gotk4-adwaita/pkg/adw"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
@@ -14,12 +15,14 @@ import (
 const (
 	highlightBackground = "#c9c9c9"
 	highlightForeground = "#111111"
+	imageMaxWidth       = 640
 )
 
 type reader struct {
 	title       *gtk.Label
 	metadata    *gtk.Label
 	body        *gtk.TextView
+	scroller    *gtk.ScrolledWindow
 	images      *gtk.Box
 	annotations *gtk.Box
 	save        *gtk.Button
@@ -28,6 +31,7 @@ type reader struct {
 	article     *api.Article
 	translation *api.Translation
 	requested   int
+	links       []api.Span
 }
 
 func (view *Window) buildReader() gtk.Widgetter {
@@ -45,21 +49,29 @@ func (view *Window) buildReader() gtk.Widgetter {
 	view.reader.metadata.AddCSSClass("dim-label")
 	box.Append(view.reader.metadata)
 	box.Append(view.buildActions())
+	box.Append(view.buildArticleBody())
+	return box
+}
+
+func (view *Window) buildArticleBody() gtk.Widgetter {
+	content := gtk.NewBox(gtk.OrientationVertical, 12)
 	view.reader.images = gtk.NewBox(gtk.OrientationVertical, 8)
-	box.Append(view.reader.images)
+	content.Append(view.reader.images)
 	view.reader.body = gtk.NewTextView()
 	view.reader.body.SetEditable(false)
 	view.reader.body.SetCursorVisible(true)
 	view.reader.body.SetWrapMode(gtk.WrapWordChar)
 	view.reader.body.SetLeftMargin(8)
 	view.reader.body.SetRightMargin(8)
-	scroller := gtk.NewScrolledWindow()
-	scroller.SetChild(view.reader.body)
-	scroller.SetVExpand(true)
-	box.Append(scroller)
+	view.attachLinks()
+	content.Append(view.reader.body)
 	view.reader.annotations = gtk.NewBox(gtk.OrientationVertical, 6)
-	box.Append(view.reader.annotations)
-	return box
+	content.Append(view.reader.annotations)
+	view.reader.scroller = gtk.NewScrolledWindow()
+	view.reader.scroller.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
+	view.reader.scroller.SetChild(content)
+	view.reader.scroller.SetVExpand(true)
+	return view.reader.scroller
 }
 
 func (view *Window) buildActions() gtk.Widgetter {
@@ -104,9 +116,13 @@ func (view *Window) openArticle(id int) {
 }
 
 func (view *Window) showArticle(article api.Article) {
+	newArticle := view.reader.article == nil || view.reader.article.ID != article.ID
 	view.reader.article = &article
 	view.reader.translation = nil
 	view.renderSelected()
+	if newArticle {
+		view.reader.scroller.VAdjustment().SetValue(0)
+	}
 }
 
 func (view *Window) renderSelected() {
@@ -144,6 +160,10 @@ func (view *Window) renderText(article api.Article) {
 	view.reader.translate.SetLabel(view.text(label))
 	buffer := view.reader.body.Buffer()
 	buffer.SetText(body)
+	view.reader.links = nil
+	if view.reader.translation == nil {
+		view.applyFormatting(buffer, article.Spans, utf8.RuneCountInString(body))
+	}
 	tag := gtk.NewTextTag("")
 	tag.Object.SetObjectProperty("background", highlightBackground)
 	tag.Object.SetObjectProperty("foreground", highlightForeground)
@@ -210,6 +230,8 @@ func (view *Window) addImage(articleID int, data []byte) {
 	picture := gtk.NewPictureForPaintable(texture)
 	picture.SetContentFit(gtk.ContentFitContain)
 	picture.SetCanShrink(true)
-	picture.SetSizeRequest(-1, 220)
-	view.reader.images.Append(picture)
+	clamp := adw.NewClamp()
+	clamp.SetMaximumSize(imageMaxWidth)
+	clamp.SetChild(picture)
+	view.reader.images.Append(clamp)
 }
