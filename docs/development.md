@@ -1,7 +1,5 @@
 # Development
 
-> Status: planned. Nothing described here is implemented yet.
-
 ## Workflow
 
 1. Create a branch from `dev`.
@@ -20,7 +18,7 @@ Scopes: `repo`, `config`, `api`, `feeds`, `ranking`, `tags`, `ai`, `articles`, `
 
 | Part | Tools |
 |---|---|
-| Backend | ruff, mypy, pytest |
+| Backend | ruff, mypy, Python `unittest` |
 | Interface | gofmt, go vet, go test |
 
-They will run through `make check` and `make test`.
+`make check` runs backend lint and strict type checks plus interface lint and vet. `make test` runs backend and Go tests. `make ui-build` compiles the native app in a container with GTK and libadwaita.
