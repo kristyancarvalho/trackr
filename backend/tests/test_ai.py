@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import isolation as isolation
 from fastapi.testclient import TestClient
 
 from trackr.ai.providers import AIProvider

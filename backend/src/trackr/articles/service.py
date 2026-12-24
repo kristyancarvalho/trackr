@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import asdict
 from typing import Any
 
 from sqlalchemy import ColumnElement, column, func, literal, select, table, text, tuple_
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from trackr.articles.filters import ArticleFilters
 from trackr.db.models import Article, ArticleTag, Highlight, Note, Tag
+from trackr.feeds.document import render_document
 from trackr.feeds.parser import translation_text
 
 ARTICLE_DATE = func.coalesce(Article.published_at, Article.collected_at)
@@ -105,6 +107,13 @@ def update_article(
     return get_article(session_factory, article_id)
 
 
+def formatting_spans(article: Article) -> list[dict[str, Any]]:
+    document = render_document(article.html, article.canonical_url)
+    if document.text != article.text:
+        return []
+    return [asdict(span) for span in document.spans]
+
+
 def serialize_article(article: Article, include_content: bool) -> dict[str, Any]:
     source: dict[str, Any] | None = None
     if article.source is not None:
@@ -138,6 +147,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
     if include_content:
         payload["html"] = article.html
         payload["text"] = article.text
+        payload["spans"] = formatting_spans(article)
         payload["highlights"] = [serialize_highlight(highlight) for highlight in article.highlights]
         payload["notes"] = [serialize_note(note) for note in article.notes]
         payload["translations"] = [

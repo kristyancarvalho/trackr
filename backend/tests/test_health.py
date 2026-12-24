@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
+import isolation as isolation
 from fastapi.testclient import TestClient
 
 from trackr.api.app import app, config_store, health

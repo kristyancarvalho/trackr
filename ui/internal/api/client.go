@@ -39,6 +39,7 @@ type Article struct {
 	Summary      string        `json:"summary"`
 	HTML         string        `json:"html"`
 	Text         string        `json:"text"`
+	Spans        []Span        `json:"spans"`
 	URL          string        `json:"url"`
 	Score        int           `json:"score"`
 	Read         bool          `json:"read"`
@@ -72,6 +73,13 @@ type Note struct {
 	ArticleID   int    `json:"article_id"`
 	HighlightID *int   `json:"highlight_id"`
 	Markdown    string `json:"markdown"`
+}
+
+type Span struct {
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Kind  string `json:"kind"`
+	Href  string `json:"href"`
 }
 
 type Translation struct {

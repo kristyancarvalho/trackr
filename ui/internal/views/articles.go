@@ -16,6 +16,7 @@ type articleList struct {
 	items    []api.Article
 	cursor   string
 	revision int
+	focused  bool
 }
 
 func (view *Window) buildArticleList() gtk.Widgetter {
@@ -23,9 +24,13 @@ func (view *Window) buildArticleList() gtk.Widgetter {
 	setMargins(box, 8, 12)
 	view.articleList.search = gtk.NewSearchEntry()
 	view.articleList.search.SetPlaceholderText(view.text("search"))
-	view.articleList.search.ConnectActivate(view.reload)
+	view.articleList.search.ConnectActivate(func() {
+		view.focusList()
+		view.reload()
+	})
 	view.articleList.search.ConnectStopSearch(func() {
 		view.articleList.search.SetText("")
+		view.focusList()
 		view.reload()
 	})
 	box.Append(view.articleList.search)
@@ -86,12 +91,20 @@ func (view *Window) showPage(page api.ArticlePage, appendPage bool) {
 		view.articleList.rows.Append(articleRow(article))
 	}
 	view.articleList.cursor = page.NextCursor
+	if !view.articleList.focused {
+		view.articleList.focused = view.focusList()
+	}
 	view.articleList.more.SetVisible(page.NextCursor != "")
 	name := view.articleList.filter.name
 	if key := view.articleList.filter.key; key != "" {
 		name = view.text(key)
 	}
 	view.status.SetText(fmt.Sprintf("%d · %s", len(view.articleList.items), name))
+}
+
+func (view *Window) focusList() bool {
+	row := view.articleList.rows.RowAtIndex(0)
+	return row != nil && row.GrabFocus()
 }
 
 func articleRow(article api.Article) *gtk.ListBoxRow {

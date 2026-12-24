@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -17,11 +18,11 @@ from trackr.config.models import AppConfig, SourceConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import Article, PurgedUrl, Source
 from trackr.feeds.canonical import canonicalize_url, url_hash
+from trackr.feeds.document import render_document
 from trackr.feeds.fetch import FetchError, FetchResult, SafeFetcher
 from trackr.feeds.parser import (
     FeedItem,
     detect_language,
-    extract_text,
     page_image_urls,
     parse_feed,
     sanitize_html,
@@ -31,9 +32,9 @@ from trackr.media.cache import ImageCache
 logger = logging.getLogger("trackr.feeds")
 FULL_TEXT_THRESHOLD = 1500
 MAX_IMAGES_PER_ARTICLE = 12
-SHINGLE_WORDS = 5
-SUMMARY_SAMPLE_WORDS = 40
-SUMMARY_MATCH_RATIO = 0.6
+MINIMUM_SUMMARY_WORDS = 8
+SUMMARY_MATCH_RATIO = 0.3
+SUMMARY_WORD_PATTERN = re.compile(r"\w{5,}")
 
 
 @dataclass(frozen=True)
@@ -235,19 +236,19 @@ class FeedCollector:
         return True
 
     async def _content(self, item: FeedItem, config: AppConfig) -> ItemContent:
-        raw_html = item.html
-        text = await asyncio.to_thread(extract_text, raw_html) or item.summary
+        sanitized = sanitize_html(item.html)
+        text = render_document(sanitized).text or item.summary
         image_urls = item.image_urls
         if len(text) < FULL_TEXT_THRESHOLD:
             page = await self._page(item.url, config)
-            extracted = await asyncio.to_thread(extract_page, page)
-            page_text = await asyncio.to_thread(extract_text, extracted)
+            extracted = sanitize_html(await asyncio.to_thread(extract_page, page))
+            page_text = render_document(extracted).text
             if len(page_text) > len(text) and matches_summary(page_text, item.summary):
-                raw_html, text = extracted, page_text
+                sanitized, text = extracted, page_text
             image_urls = image_urls or page_image_urls(page, item.url)
-        sanitized = sanitize_html(raw_html)
-        if not sanitized and text:
+        if not render_document(sanitized).text and text:
             sanitized = f"<p>{html.escape(text)}</p>"
+            text = render_document(sanitized).text
         return ItemContent(sanitized, text, image_urls)
 
     async def _page(self, url: str, config: AppConfig) -> str:
@@ -312,16 +313,12 @@ def is_too_old(
 
 
 def matches_summary(page_text: str, summary: str) -> bool:
-    words = summary.casefold().split()[:SUMMARY_SAMPLE_WORDS]
-    if len(words) < SHINGLE_WORDS * 2:
+    words = set(SUMMARY_WORD_PATTERN.findall(summary.casefold()))
+    if len(words) < MINIMUM_SUMMARY_WORDS:
         return True
-    haystack = " ".join(page_text.casefold().split())
-    shingles = [
-        " ".join(words[start : start + SHINGLE_WORDS])
-        for start in range(len(words) - SHINGLE_WORDS + 1)
-    ]
-    found = sum(shingle in haystack for shingle in shingles)
-    return found >= len(shingles) * SUMMARY_MATCH_RATIO
+    haystack = page_text.casefold()
+    found = sum(word in haystack for word in words)
+    return found >= len(words) * SUMMARY_MATCH_RATIO
 
 
 def decode_page(body: bytes) -> str:
@@ -331,4 +328,11 @@ def decode_page(body: bytes) -> str:
 def extract_page(page: str) -> str:
     if not page:
         return ""
-    return trafilatura.extract(page, output_format="html", include_comments=False) or ""
+    extracted = trafilatura.extract(
+        page,
+        output_format="html",
+        include_comments=False,
+        include_formatting=True,
+        include_links=True,
+    )
+    return extracted or ""

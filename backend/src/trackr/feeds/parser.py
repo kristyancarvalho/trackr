@@ -10,15 +10,17 @@ from urllib.parse import urljoin
 
 import feedparser
 import nh3
-import trafilatura
 from langdetect import DetectorFactory, detect
 from langdetect.lang_detect_exception import LangDetectException
 
 ALLOWED_TAGS = {
     "a",
+    "b",
     "blockquote",
     "br",
     "code",
+    "div",
+    "i",
     "em",
     "h1",
     "h2",
@@ -88,18 +90,13 @@ def parse_entry(entry: Any, feed_url: str) -> FeedItem | None:
     if not link or not title:
         return None
     raw_html = entry_html(entry)
-    extracted = (
-        trafilatura.extract(raw_html, output_format="html", include_comments=False)
-        if raw_html
-        else None
-    )
     author = entry.get("author")
     return FeedItem(
         title=sanitize_text(title),
         url=urljoin(feed_url, link),
         author=sanitize_text(str(author)) if author else None,
         summary=sanitize_text(str(entry.get("summary", ""))),
-        html=sanitize_html(extracted or raw_html),
+        html=sanitize_html(raw_html),
         published_at=parse_published(
             entry.get("published_parsed") or entry.get("updated_parsed")
         ),
@@ -145,12 +142,6 @@ def sanitize_html(value: str) -> str:
 
 def sanitize_text(value: str) -> str:
     return html.unescape(nh3.clean(value, tags=set(), strip_comments=True)).strip()
-
-
-def extract_text(value: str) -> str:
-    if not value:
-        return ""
-    return sanitize_text(trafilatura.extract(value, output_format="txt") or "")
 
 
 def translation_text(value: str) -> str:
