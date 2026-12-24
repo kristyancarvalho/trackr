@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trackr-backend"
-version = "0.1.0"
+version = "0.1.1"
 description = "Self-hosted Linux and open source news reader backend"
 requires-python = ">=3.13,<3.14"
 dependencies = [
