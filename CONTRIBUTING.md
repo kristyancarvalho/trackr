@@ -4,11 +4,11 @@ Thanks for your interest in contributing to trackr.
 
 ## Branches
 
-- `master`: stable releases.
+- `main`: stable releases.
 - `dev`: development integration.
 
-Create your branch from `dev` and open a pull request back to `dev`.
-Only merge changes from `dev` into `master`.
+Create your branch from `dev`, named `<username>/<task>` in lowercase English with hyphens, and open a pull request back to `dev`.
+Only merge changes from `dev` into `main`.
 
 ## Commits
 
