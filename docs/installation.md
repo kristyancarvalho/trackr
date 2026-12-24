@@ -2,6 +2,23 @@
 
 The backend runs in Docker. The GTK app builds in a Debian container and installs into your user account.
 
+## Arch Linux
+
+Install [`trackr`](https://aur.archlinux.org/packages/trackr) with an AUR helper, or with `makepkg`:
+
+```bash
+git clone https://aur.archlinux.org/trackr.git
+cd trackr
+makepkg -si
+sudo systemctl enable --now docker
+trackr-server up
+trackr
+```
+
+The package installs the desktop app and the backend source. `trackr-server` copies the backend to `~/.local/share/trackr/server`, creates the configuration on first use and runs it with Docker; your user needs access to Docker. It accepts `setup`, `up`, `down`, `logs` and `backup`. After updating the package, run `trackr-server up` again.
+
+The other sections describe installing from source.
+
 ## Requirements
 
 - Docker with Compose

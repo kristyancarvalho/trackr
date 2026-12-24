@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 - 2026-12-24
+
+- Add the `trackr` package for the Arch User Repository, with the `trackr-server` command to run the backend.
+- Publish releases to the AUR from GitHub Actions.
+- Add issue forms and a pull request template.
+
 ## 0.1.2 - 2026-12-24
 
 - Add a TL;DR button to the reader that summarizes the article with the configured AI, in the translation language. Summaries are saved.
