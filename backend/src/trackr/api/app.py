@@ -166,6 +166,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.scheduler = scheduler
     application.state.event_bus = event_bus
     application.state.rerank_lock = rerank_lock
+    application.state.translation_locks = {}
     try:
         yield
     finally:
@@ -225,9 +226,7 @@ async def handle_unexpected_error(request: Request, error: Exception) -> JSONRes
     logger.error("request failed", exc_info=error)
     return JSONResponse(
         status_code=500,
-        content={
-            "error": {"code": "internal_error", "message": "An unexpected error occurred"}
-        },
+        content={"error": {"code": "internal_error", "message": "An unexpected error occurred"}},
     )
 
 
@@ -257,9 +256,7 @@ def patch_config(changes: dict[str, Any], request: Request) -> dict[str, Any]:
     request.app.state.scheduler.reschedule_job(
         "collect_sources", trigger="interval", minutes=updated.collection.interval_minutes
     )
-    request.app.state.scheduler.modify_job(
-        "purge_expired_articles", args=[updated.retention]
-    )
+    request.app.state.scheduler.modify_job("purge_expired_articles", args=[updated.retention])
     return {"data": updated.model_dump(mode="json", exclude_none=True)}
 
 
@@ -392,8 +389,12 @@ async def post_translation(
         request.app.state.config_store.current(),
         rerank_lock=request.app.state.rerank_lock,
     )
+    lock = request.app.state.translation_locks.setdefault(
+        (article_id, value.language), asyncio.Lock()
+    )
     try:
-        translation, created = await service.translate(article_id, value.language)
+        async with lock:
+            translation, created = await service.translate(article_id, value.language)
     except LookupError as error:
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": str(error)}

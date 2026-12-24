@@ -48,6 +48,7 @@ func (view *Window) showPreferences(data preferences, initial string) {
 	general := view.preferencesPage("general", "preferences-system-symbolic")
 	general.Add(view.generalGroup(data.settings))
 	general.Add(view.notificationGroup(data.settings))
+	general.Add(view.sidebarGroup())
 	general.Add(view.collectionGroup(data.settings))
 	ai := view.preferencesPage("ai", "applications-science-symbolic")
 	view.fillAIPage(dialog, ai, data)
@@ -147,6 +148,28 @@ func (view *Window) notificationGroup(settings map[string]any) *adw.PreferencesG
 		view.save(map[string]any{"ui": map[string]any{"background": active}})
 	}))
 	return group
+}
+
+func (view *Window) sidebarGroup() *adw.PreferencesGroup {
+	group := view.preferencesGroup("sidebar_items")
+	for _, key := range sidebarKeys {
+		group.Add(view.switchRow(key, "", !view.hiddenSidebar[key], func(active bool) {
+			view.hiddenSidebar[key] = !active
+			view.showSidebarEntries()
+			view.save(map[string]any{"ui": map[string]any{"hidden_sidebar": view.hiddenKeys()}})
+		}))
+	}
+	return group
+}
+
+func (view *Window) hiddenKeys() []string {
+	hidden := []string{}
+	for _, key := range sidebarKeys {
+		if view.hiddenSidebar[key] {
+			hidden = append(hidden, key)
+		}
+	}
+	return hidden
 }
 
 func (view *Window) collectionGroup(settings map[string]any) *adw.PreferencesGroup {

@@ -9,4 +9,6 @@
 - Redesign the interface with icons, a few help buttons, an app icon, collapsible panels, a clear selected state, unread markers, and article covers.
 - Improve the reader with appearance settings, a selection menu, and a side panel that keeps notes attached to their highlights.
 - Add guided AI setup in the app, with saved keys, model search, and a connection test.
+- Reuse saved translations, with a translating indicator and a button to show the original.
+- Add a reading progress bar, a History view, and a choice of which sidebar items are shown.
 - Add new-article notifications and an optional background mode.

@@ -38,10 +38,24 @@ class ProviderConfig(StrictModel):
     base_url: AnyHttpUrl | None = None
 
 
+SidebarItem = Literal[
+    "new",
+    "saved",
+    "favorites",
+    "annotated",
+    "all",
+    "history",
+    "tags",
+    "sources",
+    "languages",
+]
+
+
 class UiConfig(StrictModel):
     language: str = "system"
     notifications: bool = True
     background: bool = False
+    hidden_sidebar: list[SidebarItem] = Field(default_factory=list)
 
 
 class TagConfig(StrictModel):

@@ -16,6 +16,10 @@ On the first collection from a source, items published more than 7 days ago are 
 
 When a feed carries only a short excerpt, trackr downloads the article page to extract the full text. If the extracted text does not match the excerpt, for example because the extractor picked up reader comments, the excerpt is kept.
 
+## History
+
+Opening an article adds it to History, newest first. History only lists articles still on the computer, so retention applies to it too: save or favorite an article to keep it.
+
 ## Highlights and notes
 
 A highlight stores its position and the quoted text, separately for the original and each translation. A note can be attached to an article or to a highlight.

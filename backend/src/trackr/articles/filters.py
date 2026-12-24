@@ -12,6 +12,7 @@ class ArticleFilters(BaseModel):
     favorite: bool | None = None
     unread: bool | None = None
     annotated: bool | None = None
+    history: bool | None = None
     min_score: int | None = Field(default=None, ge=0, le=100)
     cursor: int | None = Field(default=None, ge=1)
     limit: int = Field(default=30, ge=1, le=100)
@@ -21,6 +22,6 @@ class ArticleFilters(BaseModel):
     def threshold(self) -> int:
         if self.min_score is not None:
             return self.min_score
-        if self.saved or self.favorite or self.annotated:
+        if self.saved or self.favorite or self.annotated or self.history:
             return 0
         return self.default_min_score

@@ -32,6 +32,7 @@ type Client struct {
 }
 
 type Article struct {
+	ReadAt       string        `json:"read_at"`
 	ID           int           `json:"id"`
 	Title        string        `json:"title"`
 	Author       string        `json:"author"`
@@ -156,6 +157,7 @@ type ArticleQuery struct {
 	Favorite  bool
 	Unread    bool
 	Annotated bool
+	History   bool
 }
 
 func (query ArticleQuery) values() url.Values {
@@ -166,7 +168,7 @@ func (query ArticleQuery) values() url.Values {
 			values.Set(key, value)
 		}
 	}
-	flags := map[string]bool{"saved": query.Saved, "favorite": query.Favorite, "unread": query.Unread, "annotated": query.Annotated}
+	flags := map[string]bool{"saved": query.Saved, "favorite": query.Favorite, "unread": query.Unread, "annotated": query.Annotated, "history": query.History}
 	for key, enabled := range flags {
 		if enabled {
 			values.Set(key, "true")

@@ -35,44 +35,6 @@ func (view *Window) updateMark(key string, value bool) {
 	})
 }
 
-func (view *Window) translate() {
-	article := view.reader.article
-	if article == nil {
-		return
-	}
-	view.closeComposer()
-	if view.reader.translation != nil {
-		view.reader.translation = nil
-		view.renderSelected()
-		return
-	}
-	id := article.ID
-	view.status.SetText(view.text("translating"))
-	request(view, func(ctx context.Context) (map[string]any, error) {
-		return view.client.Config(ctx)
-	}, func(settings map[string]any) {
-		if nestedString(settings, "translation", "provider") == "" || nestedString(settings, "translation", "model") == "" {
-			view.status.SetText("")
-			view.toast(view.text("configure_ai"))
-			view.openPreferences(aiPage)
-			return
-		}
-		view.requestTranslation(id, nestedString(settings, "translation", "target_language"))
-	})
-}
-
-func (view *Window) requestTranslation(id int, language string) {
-	request(view, func(ctx context.Context) (api.Translation, error) {
-		return view.client.Translate(ctx, id, language)
-	}, func(translation api.Translation) {
-		if view.reader.article != nil && view.reader.article.ID == id {
-			view.reader.translation = &translation
-			view.renderSelected()
-			view.status.SetText(languageName(translation.Language))
-		}
-	})
-}
-
 func (view *Window) highlightSelection() {
 	article := view.reader.article
 	if article == nil {

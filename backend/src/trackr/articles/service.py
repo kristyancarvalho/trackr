@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import ColumnElement, column, func, literal, select, table, text, tuple_
@@ -25,7 +26,8 @@ def list_articles(
         selectinload(Article.images),
     )
     statement = statement.where(*filter_conditions(filters))
-    statement = statement.order_by(ARTICLE_DATE.desc(), Article.id.desc()).limit(filters.limit + 1)
+    order = sort_date(filters)
+    statement = statement.order_by(order.desc(), Article.id.desc()).limit(filters.limit + 1)
     with session_factory() as session:
         articles = session.scalars(statement).unique().all()
         items = articles[: filters.limit]
@@ -34,6 +36,10 @@ def list_articles(
             "items": [serialize_article(article, include_content=False) for article in items],
             "next_cursor": next_cursor,
         }
+
+
+def sort_date(filters: ArticleFilters) -> ColumnElement[Any]:
+    return Article.read_at.expression if filters.history else ARTICLE_DATE
 
 
 def filter_conditions(filters: ArticleFilters) -> list[ColumnElement[bool]]:
@@ -55,14 +61,16 @@ def filter_conditions(filters: ArticleFilters) -> list[ColumnElement[bool]]:
         conditions.append(Article.read.is_(not filters.unread))
     if filters.annotated:
         conditions.append(Article.highlights.any() | Article.notes.any())
+    if filters.history:
+        conditions.append(Article.read_at.is_not(None))
     if filters.cursor is not None:
-        conditions.append(after_cursor(filters.cursor))
+        conditions.append(after_cursor(sort_date(filters), filters.cursor))
     return conditions
 
 
-def after_cursor(cursor: int) -> ColumnElement[bool]:
-    anchor = select(ARTICLE_DATE).where(Article.id == cursor).scalar_subquery()
-    return tuple_(ARTICLE_DATE, Article.id) < tuple_(anchor, literal(cursor))
+def after_cursor(order: ColumnElement[Any], cursor: int) -> ColumnElement[bool]:
+    anchor = select(order).where(Article.id == cursor).scalar_subquery()
+    return tuple_(order, Article.id) < tuple_(anchor, literal(cursor))
 
 
 def search_condition(tokens: list[str]) -> ColumnElement[bool]:
@@ -104,6 +112,8 @@ def update_article(
             return None
         for field, value in changes.items():
             setattr(article, field, value)
+        if "read" in changes:
+            article.read_at = datetime.now(UTC) if changes["read"] else None
         session.commit()
     return get_article(session_factory, article_id)
 
@@ -138,6 +148,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
         "collected_at": article.collected_at,
         "score": article.score,
         "read": article.read,
+        "read_at": article.read_at,
         "saved": article.saved,
         "favorite": article.favorite,
         "tags": [link.tag.name for link in article.tag_links],

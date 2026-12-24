@@ -26,18 +26,21 @@ type Window struct {
 	client      *api.Client
 	language    string
 	notify      bool
-	root        *adw.ToastOverlay
-	sidebarView *adw.OverlaySplitView
-	listView    *adw.OverlaySplitView
-	panelView   *adw.OverlaySplitView
-	status      *gtk.Label
-	sidebar     sidebar
-	articleList articleList
-	reader      reader
-	panel       panel
-	look        look
-	thumbnails  thumbnails
-	localized   []func()
+
+	targetLanguage string
+	hiddenSidebar  map[string]bool
+	root           *adw.ToastOverlay
+	sidebarView    *adw.OverlaySplitView
+	listView       *adw.OverlaySplitView
+	panelView      *adw.OverlaySplitView
+	status         *gtk.Label
+	sidebar        sidebar
+	articleList    articleList
+	reader         reader
+	panel          panel
+	look           look
+	thumbnails     thumbnails
+	localized      []func()
 }
 
 func NewWindow(application *adw.Application, settings config.Settings, loadError error) *Window {
@@ -46,13 +49,14 @@ func NewWindow(application *adw.Application, settings config.Settings, loadError
 	window.SetDefaultSize(1320, 840)
 	window.SetSizeRequest(360, 400)
 	view := &Window{
-		application: application,
-		window:      window,
-		language:    localeLanguage(),
-		notify:      true,
-		articleList: articleList{filter: newFilter()},
-		look:        newLook(),
-		thumbnails:  newThumbnails(),
+		application:   application,
+		window:        window,
+		language:      localeLanguage(),
+		notify:        true,
+		hiddenSidebar: map[string]bool{},
+		articleList:   articleList{filter: newFilter()},
+		look:          newLook(),
+		thumbnails:    newThumbnails(),
 	}
 	if loadError == nil {
 		view.client = api.New(settings.APIURL, settings.Token)
@@ -200,6 +204,11 @@ func (view *Window) applySettings(settings map[string]any) {
 	view.notify = boolValue(interfaceSettings["notifications"])
 	view.window.SetHideOnClose(boolValue(interfaceSettings["background"]))
 	view.setLanguage(stringValue(interfaceSettings["language"]))
+	view.applyHiddenSidebar(interfaceSettings["hidden_sidebar"])
+	if language := nestedString(settings, "translation", "target_language"); language != view.targetLanguage {
+		view.targetLanguage = language
+		view.showTranslationState()
+	}
 }
 
 func (view *Window) setLanguage(language string) {
