@@ -7,12 +7,12 @@
 **A self-hosted reader for Linux and open source news.**<br>
 Any language, as long as it matters. Translated by the AI provider you choose.
 
-[![License](https://img.shields.io/badge/license-GPL--3.0-35D6B4)](LICENSE)
-![Python](https://img.shields.io/badge/backend-Python-3776AB?logo=python&logoColor=white)
-![Go](https://img.shields.io/badge/ui-Go-00ADD8?logo=go&logoColor=white)
-![GTK](https://img.shields.io/badge/toolkit-GTK4-4A86CF?logo=gtk&logoColor=white)
-![Docker](https://img.shields.io/badge/runs%20on-Docker-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/status-planning-E4733A)
+[![License](https://img.shields.io/badge/license-GPL--3.0-555555?labelColor=222222)](LICENSE)
+![Python](https://img.shields.io/badge/backend-Python-555555?labelColor=222222&logo=python&logoColor=white)
+![Go](https://img.shields.io/badge/ui-Go-555555?labelColor=222222&logo=go&logoColor=white)
+![GTK](https://img.shields.io/badge/toolkit-GTK4-555555?labelColor=222222&logo=gtk&logoColor=white)
+![Docker](https://img.shields.io/badge/runs%20on-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
+![Status](https://img.shields.io/badge/status-planning-555555?labelColor=222222)
 
 </div>
 

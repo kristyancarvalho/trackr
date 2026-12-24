@@ -5,6 +5,10 @@
 ## Components
 
 ```mermaid
+---
+config:
+  theme: neutral
+---
 flowchart LR
   feeds([RSS and Atom sources]) --> collector
   subgraph docker [Docker]

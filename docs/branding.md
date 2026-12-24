@@ -13,18 +13,34 @@ Faro is a fennec fox. The oversized ears pick up signals from far away, which is
 
 ## Colors
 
+Color belongs to the logo only. Everything else is black, white and gray.
+
+### Logo
+
+| Name | Hex |
+|---|---|
+| Sand | `#F2B863` |
+| Ember | `#E4733A` |
+| Cream | `#FFF3DC` |
+| Black | `#111111` |
+
+### Everything else
+
 | Name | Hex | Use |
 |---|---|---|
-| Night | `#141A2E` | Backgrounds |
-| Dusk | `#232C4A` | Surfaces and texture |
-| Sand | `#F2B863` | Faro, secondary text |
-| Ember | `#E4733A` | Accents and highlights |
-| Cream | `#FFF3DC` | Primary text on dark |
-| Signal | `#35D6B4` | Links, signals, new items |
+| Black | `#111111` | Backgrounds |
+| White | `#FFFFFF` | Primary text on black |
+| Light gray | `#C9C9C9` | Secondary text |
+| Gray | `#808080` | Details |
 
 ## Typography
 
-Adwaita Mono for the wordmark and headings in brand material. Adwaita Sans for text.
+| Font | Use |
+|---|---|
+| Space Grotesk | Wordmark and headings in brand material |
+| IBM Plex Mono | Small technical lines in brand material |
+
+Both are under the SIL Open Font License. The banner carries the text as outlines, so no font needs to be installed.
 
 ## Voice
 
@@ -32,6 +48,6 @@ Curious, direct and light. Short sentences, no hype. Faro may appear in empty st
 
 ## Usage
 
-- Keep the logo on its Night background.
+- Keep the logo on its black background or on the black banner.
 - Do not stretch, rotate or recolor it.
 - Leave clear space of at least one eighth of its width.
