@@ -64,6 +64,7 @@ class Article(Base):
         Index("ix_articles_published_at", "published_at"),
         Index("ix_articles_collected_at", "collected_at"),
         Index("ix_articles_score", "score"),
+        Index("ix_articles_read_at", "read_at"),
         Index("ix_articles_flags", "read", "saved", "favorite"),
     )
 
@@ -85,6 +86,7 @@ class Article(Base):
     )
     score: Mapped[int] = mapped_column(Integer, default=0)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     saved: Mapped[bool] = mapped_column(Boolean, default=False)
     favorite: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[Source | None] = relationship(back_populates="articles")

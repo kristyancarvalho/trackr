@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from trackr.ai.providers import parse_score, provider_status, resolve_key
 from trackr.ai.secrets import KeyStore
 from trackr.articles.filters import ArticleFilters
-from trackr.articles.service import list_articles
+from trackr.articles.service import list_articles, update_article
 from trackr.config.models import AppConfig, TagConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import AIUsage, Article, Base, Source
@@ -36,6 +36,28 @@ def memory_factory() -> sessionmaker[Session]:
 
 
 class RegressionTests(unittest.TestCase):
+    def test_history_lists_opened_articles_newest_first(self) -> None:
+        factory = memory_factory()
+        with factory() as session:
+            for index in range(1, 4):
+                session.add(
+                    Article(
+                        canonical_url=f"https://example.org/{index}",
+                        url_hash=str(index),
+                        title=f"Article {index}",
+                    )
+                )
+            session.commit()
+        update_article(factory, 3, {"read": True})
+        update_article(factory, 1, {"read": True})
+        history = ArticleFilters(history=True, limit=1, default_min_score=50)
+        first = list_articles(factory, history)
+        self.assertEqual([item["id"] for item in first["items"]], [1])
+        history.cursor = int(first["next_cursor"])
+        second = list_articles(factory, history)
+        self.assertEqual([item["id"] for item in second["items"]], [3])
+        self.assertIsNone(second["next_cursor"])
+
     def test_plain_text_keeps_ampersands(self) -> None:
         self.assertEqual(sanitize_text("<b>Linux &amp; BSD</b>"), "Linux & BSD")
 
@@ -103,8 +125,12 @@ class RegressionTests(unittest.TestCase):
             },
         )
         self.assertIn(
-            Span(document.text.index("a link"), document.text.index("."), "link",
-                 "https://example.org/x"),
+            Span(
+                document.text.index("a link"),
+                document.text.index("."),
+                "link",
+                "https://example.org/x",
+            ),
             document.spans,
         )
 
@@ -145,9 +171,7 @@ class RegressionTests(unittest.TestCase):
             return httpx.Response(200, content=b"ok")
 
         fetcher = SafeFetcher(transport=httpx.MockTransport(respond))
-        with patch(
-            "trackr.feeds.fetch.resolve_public_address", return_value="93.184.216.34"
-        ):
+        with patch("trackr.feeds.fetch.resolve_public_address", return_value="93.184.216.34"):
             asyncio.run(fetcher.get("https://news.example/feed", 10))
         self.assertEqual(captured[0].url.host, "93.184.216.34")
         self.assertEqual(captured[0].headers["host"], "news.example")
