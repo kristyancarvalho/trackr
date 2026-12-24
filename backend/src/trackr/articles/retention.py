@@ -56,6 +56,8 @@ class PurgeService:
             session.commit()
         deleted_images = 0
         for file_path in files:
+            for variant in file_path.parent.glob(f"{file_path.stem}.*.*"):
+                variant.unlink()
             if file_path.is_file():
                 file_path.unlink()
                 deleted_images += 1
