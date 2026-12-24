@@ -65,11 +65,12 @@ func (view *Window) announce(result collection) {
 	if result.NewArticles > 1 {
 		title = fmt.Sprintf(view.text("new_articles"), result.NewArticles)
 	}
-	view.toast(title)
 	if !view.notify {
 		return
 	}
+	view.toast(title)
 	notification := gio.NewNotification(title)
+	notification.SetIcon(gio.NewThemedIcon(view.application.ApplicationID()))
 	notification.SetBody(strings.Join(result.Titles, "\n"))
 	notification.SetDefaultAction("app.show")
 	view.application.SendNotification("new-articles", notification)

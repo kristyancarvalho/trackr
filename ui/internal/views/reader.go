@@ -108,7 +108,6 @@ func (view *Window) buildActions() gtk.Widgetter {
 	spacer := gtk.NewBox(gtk.OrientationHorizontal, 0)
 	spacer.SetHExpand(true)
 	bar.Append(spacer)
-	bar.Append(view.helpButton("help_reader"))
 	bar.Append(view.appearanceButton())
 	panel := view.iconButton("sidebar-show-right-symbolic", "annotations")
 	panel.ConnectClicked(func() { view.panelView.SetShowSidebar(!view.panelView.ShowSidebar()) })

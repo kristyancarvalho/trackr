@@ -45,20 +45,19 @@ func (view *Window) buildSidebar() gtk.Widgetter {
 		view.localize(func() { caption.SetText(view.text(entry.item.key)) })
 		box.Append(button)
 	}
-	view.sidebar.tags = view.section(box, "bookmark-new-symbolic", "tags", "help_tags", true)
-	view.sidebar.sources = view.section(box, "network-server-symbolic", "sources", "help_sources", true)
-	view.sidebar.languages = view.section(box, "preferences-desktop-locale-symbolic", "languages", "help_languages", false)
+	view.sidebar.tags = view.section(box, "bookmark-new-symbolic", "tags", true)
+	view.sidebar.sources = view.section(box, "network-server-symbolic", "sources", true)
+	view.sidebar.languages = view.section(box, "preferences-desktop-locale-symbolic", "languages", false)
 	return scrolled(box)
 }
 
-func (view *Window) section(parent *gtk.Box, icon, key, help string, expanded bool) *gtk.Box {
+func (view *Window) section(parent *gtk.Box, icon, key string, expanded bool) *gtk.Box {
 	header := gtk.NewBox(gtk.OrientationHorizontal, 8)
 	header.Append(gtk.NewImageFromIconName(icon))
 	title := label("", "heading")
 	view.localize(func() { title.SetText(view.text(key)) })
 	title.SetHExpand(true)
 	header.Append(title)
-	header.Append(view.helpButton(help))
 	content := gtk.NewBox(gtk.OrientationVertical, 2)
 	expander := gtk.NewExpander("")
 	expander.SetLabelWidget(header)

@@ -47,7 +47,7 @@ func (view *Window) fillAIPage(dialog *adw.PreferencesDialog, page *adw.Preferen
 		}
 	}
 	group := view.preferencesGroup("step_provider")
-	group.Add(view.comboRow("provider", "help_provider", names, selected, func(index int) {
+	group.Add(view.comboRow("provider", "", names, selected, func(index int) {
 		name := ""
 		if index > 0 {
 			name = data.providers[index-1].Name
@@ -253,7 +253,7 @@ func (view *Window) translationGroup(form aiForm) *adw.PreferencesGroup {
 	for index, code := range languages {
 		names[index] = languageName(code)
 	}
-	group.Add(view.comboRow("target_language", "help_target_language", names, slices.Index(languages, current), func(index int) {
+	group.Add(view.comboRow("target_language", "", names, slices.Index(languages, current), func(index int) {
 		view.save(map[string]any{"translation": map[string]any{"target_language": languages[index]}})
 	}))
 	rerank := boolValue(nestedMap(form.settings, "ranking")["ai_rerank"])
