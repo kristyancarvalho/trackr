@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - .env
+    environment:
+      TRACKR_TOKEN: ${TRACKR_TOKEN:?Run make setup to create .env}
+      TRACKR_CONFIG_PATH: /config/trackr.toml
+      TRACKR_DATA_DIR: /data
+      TRACKR_MEDIA_DIR: /media
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - trackr-data:/data
+      - trackr-media:/media
+      - ./config/trackr.toml:/config/trackr.toml:ro
+      - ./config/default-sources.toml:/config/default-sources.toml:ro
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  trackr-data:
+  trackr-media:
