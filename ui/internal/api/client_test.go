@@ -86,14 +86,14 @@ func TestEventsSignalsConnectionAndReadsServerEvents(t *testing.T) {
 	}))
 	defer server.Close()
 	client := New(server.URL, testToken)
-	events := make(chan string, 2)
+	events := make(chan Event, 2)
 	if err := client.Events(context.Background(), events); err != nil {
 		t.Fatal(err)
 	}
-	if connection := <-events; connection != "" {
-		t.Fatalf("unexpected connection signal: %q", connection)
+	if connection := <-events; connection.Name != "" {
+		t.Fatalf("unexpected connection signal: %q", connection.Name)
 	}
-	if event := <-events; event != "collection.finished" {
-		t.Fatalf("unexpected event: %q", event)
+	if event := <-events; event.Name != "collection.finished" || string(event.Data) != "{}" {
+		t.Fatalf("unexpected event: %q", event.Name)
 	}
 }

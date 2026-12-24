@@ -40,6 +40,8 @@ class ProviderConfig(StrictModel):
 
 class UiConfig(StrictModel):
     language: str = "system"
+    notifications: bool = True
+    background: bool = False
 
 
 class TagConfig(StrictModel):

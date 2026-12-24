@@ -36,6 +36,10 @@ type Article struct {
 	Title        string        `json:"title"`
 	Author       string        `json:"author"`
 	Language     string        `json:"language"`
+	Source       *SourceRef    `json:"source"`
+	PublishedAt  string        `json:"published_at"`
+	CollectedAt  string        `json:"collected_at"`
+	Cover        string        `json:"cover"`
 	Summary      string        `json:"summary"`
 	HTML         string        `json:"html"`
 	Text         string        `json:"text"`
@@ -50,6 +54,16 @@ type Article struct {
 	Highlights   []Highlight   `json:"highlights"`
 	Notes        []Note        `json:"notes"`
 	Translations []Translation `json:"translations"`
+}
+
+type SourceRef struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type Event struct {
+	Name string
+	Data []byte
 }
 
 type Image struct {
@@ -113,6 +127,7 @@ type Provider struct {
 	Name       string `json:"name"`
 	Configured bool   `json:"configured"`
 	KeyPresent bool   `json:"key_present"`
+	KeySource  string `json:"key_source"`
 	APIKeyEnv  string `json:"api_key_env"`
 	BaseURL    string `json:"base_url"`
 }
@@ -277,7 +292,7 @@ func (client *Client) Media(ctx context.Context, path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(response.Body, 10_000_001))
 }
 
-func (client *Client) Events(ctx context.Context, output chan<- string) error {
+func (client *Client) Events(ctx context.Context, output chan<- Event) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.baseURL+"/events", nil)
 	if err != nil {
 		return err
@@ -297,23 +312,60 @@ func (client *Client) Events(ctx context.Context, output chan<- string) error {
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("event stream returned HTTP %d", response.StatusCode)
 	}
-	select {
-	case output <- "":
-	case <-ctx.Done():
+	if !emit(ctx, output, Event{}) {
 		return ctx.Err()
 	}
 	scanner := bufio.NewScanner(response.Body)
+	var name string
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.HasPrefix(line, "event: ") {
-			select {
-			case output <- strings.TrimPrefix(line, "event: "):
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+		if value, found := strings.CutPrefix(line, "event: "); found {
+			name = value
+			continue
+		}
+		data, found := strings.CutPrefix(line, "data: ")
+		if found && !emit(ctx, output, Event{Name: name, Data: []byte(data)}) {
+			return ctx.Err()
 		}
 	}
 	return scanner.Err()
+}
+
+func emit(ctx context.Context, output chan<- Event, event Event) bool {
+	select {
+	case output <- event:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (client *Client) SetProviderKey(ctx context.Context, name, key string) error {
+	_, err := do[map[string]bool](client, ctx, http.MethodPut, providerPath(name, "key"), map[string]string{"key": key})
+	return err
+}
+
+func (client *Client) DeleteProviderKey(ctx context.Context, name string) error {
+	_, err := do[map[string]bool](client, ctx, http.MethodDelete, providerPath(name, "key"), nil)
+	return err
+}
+
+func (client *Client) Models(ctx context.Context, name string) ([]string, error) {
+	return do[[]string](client, ctx, http.MethodGet, providerPath(name, "models"), nil)
+}
+
+func (client *Client) TestProvider(ctx context.Context) error {
+	_, err := send[map[string]bool](client, client.long, ctx, http.MethodPost, "/providers/test", map[string]any{})
+	return err
+}
+
+func (client *Client) UpdateNote(ctx context.Context, id int, markdown string) error {
+	_, err := do[Note](client, ctx, http.MethodPatch, fmt.Sprintf("/notes/%d", id), map[string]string{"markdown": markdown})
+	return err
+}
+
+func providerPath(name, resource string) string {
+	return "/providers/" + url.PathEscape(name) + "/" + resource
 }
 
 func (client *Client) authorize(request *http.Request) {

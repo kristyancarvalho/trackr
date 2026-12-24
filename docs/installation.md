@@ -22,7 +22,7 @@ make ui-install
 
 `make setup` creates `.env`, `config/trackr.toml`, and `~/.config/trackr/ui.env` without overwriting existing files. It also records your group id as `TRACKR_GID` in `.env` and makes `config/` group-writable, so preferences saved from the app can be written back to `trackr.toml`.
 
-Add optional AI keys to `.env`. The app appears in the desktop application menu as `trackr.`.
+Add AI keys in Preferences, or in `.env`. The app appears in the desktop application menu as `trackr.`.
 
 The backend health endpoint is available at `http://127.0.0.1:8000/health`. The API listens only on loopback by default.
 

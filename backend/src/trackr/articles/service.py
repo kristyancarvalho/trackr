@@ -12,6 +12,7 @@ from trackr.db.models import Article, ArticleTag, Highlight, Note, Tag
 from trackr.feeds.document import render_document
 from trackr.feeds.parser import translation_text
 
+COVER_MINIMUM = (300, 150)
 ARTICLE_DATE = func.coalesce(Article.published_at, Article.collected_at)
 
 
@@ -107,6 +108,13 @@ def update_article(
     return get_article(session_factory, article_id)
 
 
+def cover_url(article: Article) -> str | None:
+    for image in sorted(article.images, key=lambda item: item.id):
+        if (image.width or 0) >= COVER_MINIMUM[0] and (image.height or 0) >= COVER_MINIMUM[1]:
+            return f"/media/{image.id}"
+    return None
+
+
 def formatting_spans(article: Article) -> list[dict[str, Any]]:
     document = render_document(article.html, article.canonical_url)
     if document.text != article.text:
@@ -133,6 +141,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
         "saved": article.saved,
         "favorite": article.favorite,
         "tags": [link.tag.name for link in article.tag_links],
+        "cover": cover_url(article),
         "images": [
             {
                 "id": image.id,

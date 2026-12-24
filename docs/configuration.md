@@ -44,6 +44,13 @@ category = "news"
 weight = 1.0
 ```
 
+## Interface
+
+- `ui.notifications` (default `true`): desktop notification when a collection brings new articles.
+- `ui.background` (default `false`): keep the app running when the window is closed, so notifications continue. Quit with Ctrl+Q. Notifications are only sent while the app is running.
+
+Reading appearance (theme, font, size, line spacing, text width) is set from the reader and saved in `~/.config/trackr/reader.json`.
+
 ## Rules
 
 - Changes made in the interface are written back to `trackr.toml`. Edits you make by hand are picked up without restarting.

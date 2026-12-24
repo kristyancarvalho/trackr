@@ -2,29 +2,31 @@ package views
 
 import (
 	"context"
-	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/diamondburned/gotk4-adwaita/pkg/adw"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
-	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/kristyancarvalho/trackr/ui/internal/api"
 )
 
 const (
-	highlightBackground = "#c9c9c9"
-	highlightForeground = "#111111"
-	imageMaxWidth       = 640
+	coverHeight    = 320
+	wordsPerMinute = 220
+	emptyPage      = "empty"
+	articlePage    = "article"
 )
 
 type reader struct {
+	pages       *gtk.Stack
+	clamp       *adw.Clamp
+	cover       *gtk.Box
 	title       *gtk.Label
 	metadata    *gtk.Label
 	body        *gtk.TextView
-	scroller    *gtk.ScrolledWindow
 	images      *gtk.Box
-	annotations *gtk.Box
+	scroller    *gtk.ScrolledWindow
 	save        *gtk.Button
 	favorite    *gtk.Button
 	translate   *gtk.Button
@@ -32,66 +34,92 @@ type reader struct {
 	translation *api.Translation
 	requested   int
 	links       []api.Span
+	pointer     selectionPointer
 }
 
 func (view *Window) buildReader() gtk.Widgetter {
-	box := gtk.NewBox(gtk.OrientationVertical, 12)
-	setMargins(box, 18, 20)
-	view.reader.title = gtk.NewLabel(view.text("empty"))
-	view.reader.title.SetXAlign(0)
-	view.reader.title.SetWrap(true)
-	view.reader.title.AddCSSClass("title-2")
-	box.Append(view.reader.title)
-	view.reader.metadata = gtk.NewLabel("")
-	view.reader.metadata.SetXAlign(0)
-	view.reader.metadata.SetWrap(true)
-	view.reader.metadata.SetSelectable(true)
-	view.reader.metadata.AddCSSClass("dim-label")
-	box.Append(view.reader.metadata)
+	box := gtk.NewBox(gtk.OrientationVertical, 0)
+	box.AddCSSClass("reader-surface")
 	box.Append(view.buildActions())
-	box.Append(view.buildArticleBody())
+	view.reader.pages = gtk.NewStack()
+	view.reader.pages.SetVExpand(true)
+	view.reader.pages.AddNamed(view.buildEmptyPage(), emptyPage)
+	view.reader.pages.AddNamed(view.buildArticlePage(), articlePage)
+	box.Append(view.reader.pages)
 	return box
 }
 
-func (view *Window) buildArticleBody() gtk.Widgetter {
-	content := gtk.NewBox(gtk.OrientationVertical, 12)
-	view.reader.images = gtk.NewBox(gtk.OrientationVertical, 8)
-	content.Append(view.reader.images)
+func (view *Window) buildEmptyPage() gtk.Widgetter {
+	page := adw.NewStatusPage()
+	page.SetIconName("x-office-document-symbolic")
+	view.localize(func() {
+		page.SetTitle(view.text("empty"))
+		page.SetDescription(view.text("empty_help"))
+	})
+	return page
+}
+
+func (view *Window) buildArticlePage() gtk.Widgetter {
+	content := gtk.NewBox(gtk.OrientationVertical, 14)
+	setMargins(content, 24, 24)
+	view.reader.cover = gtk.NewBox(gtk.OrientationVertical, 0)
+	content.Append(view.reader.cover)
+	view.reader.title = label("", "reader-title")
+	view.reader.title.SetSelectable(true)
+	content.Append(view.reader.title)
+	view.reader.metadata = label("", dimClass)
+	content.Append(view.reader.metadata)
+	content.Append(gtk.NewSeparator(gtk.OrientationHorizontal))
 	view.reader.body = gtk.NewTextView()
 	view.reader.body.SetEditable(false)
-	view.reader.body.SetCursorVisible(true)
 	view.reader.body.SetWrapMode(gtk.WrapWordChar)
-	view.reader.body.SetLeftMargin(8)
-	view.reader.body.SetRightMargin(8)
-	view.attachLinks()
+	view.reader.body.AddCSSClass("reader-text")
+	view.attachSelection()
 	content.Append(view.reader.body)
-	view.reader.annotations = gtk.NewBox(gtk.OrientationVertical, 6)
-	content.Append(view.reader.annotations)
-	view.reader.scroller = gtk.NewScrolledWindow()
-	view.reader.scroller.SetPolicy(gtk.PolicyNever, gtk.PolicyAutomatic)
-	view.reader.scroller.SetChild(content)
-	view.reader.scroller.SetVExpand(true)
+	view.reader.images = gtk.NewBox(gtk.OrientationVertical, 12)
+	content.Append(view.reader.images)
+	view.reader.clamp = adw.NewClamp()
+	view.reader.clamp.SetChild(content)
+	viewport := gtk.NewViewport(nil, nil)
+	viewport.SetScrollToFocus(false)
+	viewport.SetChild(view.reader.clamp)
+	view.reader.scroller = scrolled(viewport)
 	return view.reader.scroller
 }
 
 func (view *Window) buildActions() gtk.Widgetter {
-	actions := gtk.NewFlowBox()
-	actions.SetSelectionMode(gtk.SelectionNone)
-	actions.SetMaxChildrenPerLine(5)
-	view.reader.save = view.button("save")
-	view.reader.favorite = view.button("favorite")
-	view.reader.translate = view.button("translate")
-	highlight := view.button("highlight")
-	note := view.button("note")
+	bar := gtk.NewBox(gtk.OrientationHorizontal, 4)
+	bar.AddCSSClass("toolbar")
+	view.reader.save = view.iconButton("bookmark-new-symbolic", "save")
+	view.reader.favorite = view.iconButton("non-starred-symbolic", "favorite")
+	view.reader.translate = view.iconButton("accessories-dictionary-symbolic", "translate")
+	highlight := view.iconButton("format-text-underline-symbolic", "highlight")
+	note := view.iconButton("document-edit-symbolic", "note")
+	browser := view.iconButton("web-browser-symbolic", "open_browser")
 	view.reader.save.ConnectClicked(view.toggleSaved)
 	view.reader.favorite.ConnectClicked(view.toggleFavorite)
 	view.reader.translate.ConnectClicked(view.translate)
 	highlight.ConnectClicked(view.highlightSelection)
 	note.ConnectClicked(view.addNote)
-	for _, button := range []*gtk.Button{view.reader.save, view.reader.favorite, view.reader.translate, highlight, note} {
-		actions.Append(button)
+	browser.ConnectClicked(view.openInBrowser)
+	for _, button := range []*gtk.Button{view.reader.save, view.reader.favorite, view.reader.translate, highlight, note, browser} {
+		bar.Append(button)
 	}
-	return actions
+	spacer := gtk.NewBox(gtk.OrientationHorizontal, 0)
+	spacer.SetHExpand(true)
+	bar.Append(spacer)
+	bar.Append(view.helpButton("help_reader"))
+	bar.Append(view.appearanceButton())
+	panel := view.iconButton("sidebar-show-right-symbolic", "annotations")
+	panel.ConnectClicked(func() { view.panelView.SetShowSidebar(!view.panelView.ShowSidebar()) })
+	bar.Append(panel)
+	return bar
+}
+
+func (view *Window) openInBrowser() {
+	if article := view.reader.article; article != nil {
+		view.openLink(article.URL)
+	}
 }
 
 func (view *Window) openArticle(id int) {
@@ -110,128 +138,115 @@ func (view *Window) openArticle(id int) {
 	}, func(article api.Article) {
 		if view.reader.requested == id {
 			view.showArticle(article)
-			view.contentView.SetShowContent(true)
+			view.markRead(id)
+			if view.listView.Collapsed() {
+				view.listView.SetShowSidebar(false)
+			}
 		}
 	})
 }
 
 func (view *Window) showArticle(article api.Article) {
-	newArticle := view.reader.article == nil || view.reader.article.ID != article.ID
+	changed := view.reader.article == nil || view.reader.article.ID != article.ID
+	offset := view.reader.scroller.VAdjustment().Value()
 	view.reader.article = &article
-	view.reader.translation = nil
-	view.renderSelected()
-	if newArticle {
-		view.reader.scroller.VAdjustment().SetValue(0)
+	if changed {
+		view.reader.translation = nil
+		view.closeComposer()
+		offset = 0
 	}
+	view.renderSelected()
+	glibRestore(view.reader.scroller, offset)
+}
+
+func glibRestore(scroller *gtk.ScrolledWindow, offset float64) {
+	onMain(func() { scroller.VAdjustment().SetValue(offset) })
 }
 
 func (view *Window) renderSelected() {
 	article := view.reader.article
 	if article == nil {
-		view.reader.title.SetText(view.text("empty"))
+		view.reader.pages.SetVisibleChildName(emptyPage)
 		return
 	}
-	view.reader.metadata.SetText(fmt.Sprintf("%s · %d · %s", article.Language, article.Score, article.URL))
-	view.reader.save.SetLabel(view.markLabel(article.Saved, "saved_mark", "save"))
-	view.reader.favorite.SetLabel(view.text("favorite"))
-	if article.Favorite {
-		view.reader.favorite.SetLabel("♥ " + view.text("favorite"))
-	}
+	view.reader.pages.SetVisibleChildName(articlePage)
+	view.renderMarks(*article)
 	view.renderText(*article)
-	view.renderAnnotations(*article)
 	view.renderImages(*article)
+	view.renderPanel()
 }
 
-func (view *Window) markLabel(marked bool, on, off string) string {
-	if marked {
-		return view.text(on)
+func (view *Window) renderMarks(article api.Article) {
+	view.reader.save.SetIconName(pick(article.Saved, "user-bookmarks-symbolic", "bookmark-new-symbolic"))
+	view.reader.favorite.SetIconName(pick(article.Favorite, "starred-symbolic", "non-starred-symbolic"))
+	view.reader.save.SetTooltipText(view.text(pick(article.Saved, "saved_mark", "save")))
+	setActive(view.reader.save, article.Saved)
+	setActive(view.reader.favorite, article.Favorite)
+}
+
+func setActive(button *gtk.Button, active bool) {
+	if active {
+		button.AddCSSClass(activeClass)
+		return
 	}
-	return view.text(off)
+	button.RemoveCSSClass(activeClass)
+}
+
+func pick(condition bool, yes, no string) string {
+	if condition {
+		return yes
+	}
+	return no
+}
+
+func (view *Window) shownText() (string, string, int) {
+	if translation := view.reader.translation; translation != nil {
+		return translation.Title, translation.Text, translation.ID
+	}
+	return view.reader.article.Title, view.reader.article.Text, 0
 }
 
 func (view *Window) renderText(article api.Article) {
-	title, body, translationID := article.Title, article.Text, 0
-	label := "translate"
-	if translation := view.reader.translation; translation != nil {
-		title, body, translationID = translation.Title, translation.Text, translation.ID
-		label = "original"
-	}
+	title, body, _ := view.shownText()
 	view.reader.title.SetText(title)
-	view.reader.translate.SetLabel(view.text(label))
+	parts := []string{view.byline(article)}
+	if article.Author != "" {
+		parts = append(parts, article.Author)
+	}
+	minutes := max(len(strings.Fields(body))/wordsPerMinute, 1)
+	parts = append(parts, languageName(article.Language), strings.Replace(view.text("reading_time"), "%d", itoa(minutes), 1))
+	view.reader.metadata.SetText(strings.Join(parts, " · "))
+	view.reader.translate.SetTooltipText(view.text(pick(view.reader.translation != nil, "original", "translate")))
+	setActive(view.reader.translate, view.reader.translation != nil)
 	buffer := view.reader.body.Buffer()
 	buffer.SetText(body)
 	view.reader.links = nil
 	if view.reader.translation == nil {
 		view.applyFormatting(buffer, article.Spans, utf8.RuneCountInString(body))
 	}
-	tag := gtk.NewTextTag("")
-	tag.Object.SetObjectProperty("background", highlightBackground)
-	tag.Object.SetObjectProperty("foreground", highlightForeground)
-	buffer.TagTable().Add(tag)
-	length := utf8.RuneCountInString(body)
-	for _, highlight := range article.Highlights {
-		if appliesTo(highlight, translationID, length) {
-			buffer.ApplyTag(tag, buffer.IterAtOffset(highlight.Start), buffer.IterAtOffset(highlight.End))
-		}
-	}
-}
-
-func appliesTo(highlight api.Highlight, translationID, length int) bool {
-	target := 0
-	if highlight.TranslationID != nil {
-		target = *highlight.TranslationID
-	}
-	return target == translationID && !highlight.Detached &&
-		highlight.Start >= 0 && highlight.Start < highlight.End && highlight.End <= length
-}
-
-func (view *Window) renderAnnotations(article api.Article) {
-	clearBox(view.reader.annotations)
-	for _, highlight := range article.Highlights {
-		view.addAnnotation("“"+highlight.QuotedText+"”", func() { view.deleteHighlight(highlight.ID) })
-	}
-	for _, note := range article.Notes {
-		view.addAnnotation(note.Markdown, func() { view.deleteNote(note.ID) })
-	}
-}
-
-func (view *Window) addAnnotation(text string, remove func()) {
-	row := gtk.NewBox(gtk.OrientationHorizontal, 8)
-	label := gtk.NewLabel(text)
-	label.SetXAlign(0)
-	label.SetWrap(true)
-	label.SetHExpand(true)
-	row.Append(label)
-	button := gtk.NewButtonWithLabel("×")
-	button.ConnectClicked(remove)
-	row.Append(button)
-	view.reader.annotations.Append(row)
+	view.applyHighlights(buffer)
 }
 
 func (view *Window) renderImages(article api.Article) {
+	clearBox(view.reader.cover)
 	clearBox(view.reader.images)
 	for _, image := range article.Images {
-		request(view, func(ctx context.Context) ([]byte, error) {
-			return view.client.Media(ctx, image.URL)
-		}, func(data []byte) {
-			view.addImage(article.ID, data)
+		target := view.reader.images
+		if image.URL == article.Cover {
+			target = view.reader.cover
+		}
+		view.loadImage(image.URL, func(texture *gdk.Texture) {
+			if view.reader.article != nil && view.reader.article.ID == article.ID {
+				addPicture(target, texture)
+			}
 		})
 	}
 }
 
-func (view *Window) addImage(articleID int, data []byte) {
-	if view.reader.article == nil || view.reader.article.ID != articleID {
-		return
-	}
-	texture, err := gdk.NewTextureFromBytes(glib.NewBytesWithGo(data))
-	if err != nil {
-		return
-	}
+func addPicture(target *gtk.Box, texture *gdk.Texture) {
 	picture := gtk.NewPictureForPaintable(texture)
 	picture.SetContentFit(gtk.ContentFitContain)
 	picture.SetCanShrink(true)
-	clamp := adw.NewClamp()
-	clamp.SetMaximumSize(imageMaxWidth)
-	clamp.SetChild(picture)
-	view.reader.images.Append(clamp)
+	picture.SetSizeRequest(-1, min(texture.Height(), coverHeight))
+	target.Append(picture)
 }

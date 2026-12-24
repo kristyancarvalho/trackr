@@ -13,6 +13,10 @@ trackr uses your provider account and key. No key is required for collection, lo
 
 The selected model is required and has no built-in default. OpenAI-compatible services such as Ollama can use a local base URL.
 
+## Set up in the app
+
+Open Preferences, then AI. Choose a provider, paste the key, pick a model from the searchable list, and use Test connection. The test sends a very small request to the provider, which may be billed to your account. Translate opens this page when AI is not configured yet.
+
 ## Translation
 
 Use Translate from an article. trackr caches the result by article and target language. Paragraphs and the title are translated separately; article images remain available in the reader. Notes and highlights are never included in provider requests. The original text is unchanged.
@@ -25,4 +29,6 @@ Rule-based ranking always runs first. AI re-ranking is off by default. When enab
 
 ## Keys and privacy
 
-Put keys in `.env` and pass their variable names through `providers.<name>.api_key_env` when needed. The backend reads keys from its environment. `GET /providers` reports whether a key is present without returning its value. Keys are not written to the database, configuration file, or logs.
+A key can be saved in the app or set in `.env`; pass custom variable names through `providers.<name>.api_key_env`. A key in the environment takes precedence over a saved one.
+
+Keys saved in the app are stored in `secrets.json` in the backend data volume, readable only by the service user (mode 0600). The file is not encrypted and is not part of `make backup`. Keys are never written to the database, configuration file, or logs, and the API never returns them: `GET /providers` only reports whether a key exists and where it comes from.

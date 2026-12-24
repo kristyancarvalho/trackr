@@ -6,3 +6,7 @@
 - Add the GTK4 and libadwaita desktop app in Go with article filters, reading, translation, highlights, notes, and source preferences.
 - Add optional bring-your-own-key translation and AI re-ranking providers.
 - Add Docker and Make targets, tests, documentation, and CI.
+- Redesign the interface with icons, help buttons, collapsible panels, a clear selected state, unread markers, and article covers.
+- Improve the reader with appearance settings, a selection menu, and a side panel that keeps notes attached to their highlights.
+- Add guided AI setup in the app, with saved keys, model search, and a connection test.
+- Add new-article notifications and an optional background mode.
