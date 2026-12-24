@@ -167,6 +167,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.event_bus = event_bus
     application.state.rerank_lock = rerank_lock
     application.state.translation_locks = {}
+    application.state.summary_locks = {}
     try:
         yield
     finally:
@@ -414,6 +415,30 @@ async def post_translation(
             "translation.finished", {"article_id": article_id, "language": value.language}
         )
     return {"data": {**translation, "cached": not created}}
+
+
+@app.post("/articles/{article_id}/summary", dependencies=[Depends(require_token)], status_code=201)
+async def post_summary(
+    article_id: int, value: TranslationCreate, request: Request
+) -> dict[str, Any]:
+    service = AIService(
+        request.app.state.session_factory, request.app.state.config_store.current()
+    )
+    lock = request.app.state.summary_locks.setdefault(
+        (article_id, value.language), asyncio.Lock()
+    )
+    try:
+        async with lock:
+            summary, created = await service.summarize(article_id, value.language)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": str(error)}
+        ) from error
+    except ProviderError as error:
+        raise HTTPException(
+            status_code=503, detail={"code": "provider_unavailable", "message": str(error)}
+        ) from error
+    return {"data": {**summary, "cached": not created}}
 
 
 @app.get("/media/{image_id}", dependencies=[Depends(require_token)])
