@@ -45,6 +45,7 @@ ui-build:
 ui-install: ui-build
 	@install -D -m 755 build/trackr "$${HOME}/.local/bin/trackr"
 	@install -D -m 644 ui/data/io.github.kristyancarvalho.trackr.desktop "$${HOME}/.local/share/applications/io.github.kristyancarvalho.trackr.desktop"
+	@install -D -m 644 ui/data/io.github.kristyancarvalho.trackr.svg "$${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.kristyancarvalho.trackr.svg"
 	@printf '%s\n' 'Installed trackr for the current user.'
 
 backup:

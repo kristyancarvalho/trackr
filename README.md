@@ -32,6 +32,8 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 
 trackr collects news about Linux and open source software, ranks it by relevance and shows it in a GTK desktop app. It runs on your own machine: your reading list, notes and API keys stay with you.
 
+![trackr showing the news list and the article reader](docs/assets/screenshot.png)
+
 > [!NOTE]
 > trackr is in development. The initial backend and GTK app are implemented; packaging and release automation are still being completed.
 

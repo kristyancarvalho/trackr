@@ -47,6 +47,7 @@ func (view *Window) showPreferences(data preferences, initial string) {
 	dialog.SetContentHeight(720)
 	general := view.preferencesPage("general", "preferences-system-symbolic")
 	general.Add(view.generalGroup(data.settings))
+	general.Add(view.notificationGroup(data.settings))
 	general.Add(view.collectionGroup(data.settings))
 	ai := view.preferencesPage("ai", "applications-science-symbolic")
 	view.fillAIPage(dialog, ai, data)
@@ -91,7 +92,9 @@ func (view *Window) comboRow(key, help string, names []string, selected int, cha
 	if selected >= 0 {
 		row.SetSelected(uint(selected))
 	}
-	row.AddSuffix(view.dialogHelp(help))
+	if help != "" {
+		row.AddSuffix(view.dialogHelp(help))
+	}
 	row.Object.NotifyProperty("selected", func() {
 		if index := int(row.Selected()); index < len(names) {
 			change(index)
@@ -104,7 +107,9 @@ func (view *Window) switchRow(key, help string, active bool, change func(bool)) 
 	row := adw.NewSwitchRow()
 	row.SetTitle(view.text(key))
 	row.SetActive(active)
-	row.AddSuffix(view.dialogHelp(help))
+	if help != "" {
+		row.AddSuffix(view.dialogHelp(help))
+	}
 	row.Object.NotifyProperty("active", func() { change(row.Active()) })
 	return row
 }
@@ -113,7 +118,9 @@ func (view *Window) spinRow(key, help string, minimum, maximum, current float64,
 	row := adw.NewSpinRowWithRange(minimum, maximum, 1)
 	row.SetTitle(view.text(key))
 	row.SetValue(current)
-	row.AddSuffix(view.dialogHelp(help))
+	if help != "" {
+		row.AddSuffix(view.dialogHelp(help))
+	}
 	row.Object.NotifyProperty("value", func() { change(int(row.Value())) })
 	return row
 }
@@ -123,10 +130,17 @@ func (view *Window) generalGroup(settings map[string]any) *adw.PreferencesGroup 
 	group := view.preferencesGroup("interface")
 	names := []string{view.text("language_system"), "English", "Português (Brasil)"}
 	current := slices.Index(interfaceLanguages, stringValue(ui["language"]))
-	group.Add(view.comboRow("interface_language", "help_interface_language", names, current, func(index int) {
+	group.Add(view.comboRow("interface_language", "", names, current, func(index int) {
 		view.save(map[string]any{"ui": map[string]any{"language": interfaceLanguages[index]}})
 	}))
-	group.Add(view.switchRow("notifications", "help_notifications", boolValue(ui["notifications"]), func(active bool) {
+	return group
+}
+
+func (view *Window) notificationGroup(settings map[string]any) *adw.PreferencesGroup {
+	ui := nestedMap(settings, "ui")
+	group := view.preferencesGroup("notification_settings")
+	group.Add(view.switchRow("notifications", "", boolValue(ui["notifications"]), func(active bool) {
+		view.notify = active
 		view.save(map[string]any{"ui": map[string]any{"notifications": active}})
 	}))
 	group.Add(view.switchRow("background", "help_background", boolValue(ui["background"]), func(active bool) {
@@ -138,7 +152,7 @@ func (view *Window) generalGroup(settings map[string]any) *adw.PreferencesGroup 
 func (view *Window) collectionGroup(settings map[string]any) *adw.PreferencesGroup {
 	group := view.preferencesGroup("reading")
 	days := numberValue(nestedMap(settings, "retention")["days"])
-	group.Add(view.spinRow("retention_days", "help_retention", 1, 365, days, func(value int) {
+	group.Add(view.spinRow("retention_days", "", 1, 365, days, func(value int) {
 		view.save(map[string]any{"retention": map[string]any{"days": value}})
 	}))
 	score := numberValue(nestedMap(settings, "ranking")["min_score"])
@@ -158,7 +172,6 @@ func (view *Window) sourceGroup(sources []api.Source) *adw.PreferencesGroup {
 
 func (view *Window) addSourceGroup(dialog *adw.PreferencesDialog) *adw.PreferencesGroup {
 	group := view.preferencesGroup("add_source")
-	group.SetHeaderSuffix(view.dialogHelp("help_add_source"))
 	name := preferenceEntry(view.text("source_name"), "")
 	address := preferenceEntry(view.text("source_url"), "")
 	language := preferenceEntry(view.text("source_language"), "en")

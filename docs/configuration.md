@@ -46,7 +46,7 @@ weight = 1.0
 
 ## Interface
 
-- `ui.notifications` (default `true`): desktop notification when a collection brings new articles.
+- `ui.notifications` (default `true`): in-app and desktop notification when a collection brings new articles. Turn it off under Preferences, General, Notifications.
 - `ui.background` (default `false`): keep the app running when the window is closed, so notifications continue. Quit with Ctrl+Q. Notifications are only sent while the app is running.
 
 Reading appearance (theme, font, size, line spacing, text width) is set from the reader and saved in `~/.config/trackr/reader.json`.

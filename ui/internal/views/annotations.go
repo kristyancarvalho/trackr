@@ -31,7 +31,6 @@ func (view *Window) buildPanel() gtk.Widgetter {
 	title.SetHExpand(true)
 	view.localize(func() { title.SetText(view.text("annotations")) })
 	header.Append(title)
-	header.Append(view.helpButton("help_annotations"))
 	add := view.iconButton("list-add-symbolic", "note")
 	add.ConnectClicked(view.addNote)
 	header.Append(add)

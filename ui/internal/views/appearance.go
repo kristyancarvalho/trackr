@@ -14,10 +14,10 @@ const interfaceStyle = `
 @define-color accent_fg_color #ffffff;
 @define-color accent_color mix(@window_fg_color, @window_bg_color, 0.2);
 .nav-row { font-weight: normal; }
-button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color, 0.16); box-shadow: inset 3px 0 0 #3584e4; font-weight: bold; }
+button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color, 0.16); font-weight: bold; }
 .article-list { background: transparent; }
 .article-list > row { border-radius: 10px; border-bottom: 1px solid alpha(@window_fg_color, 0.08); }
-.article-list > row:selected { background: alpha(@window_fg_color, 0.14); box-shadow: inset 3px 0 0 #3584e4; }
+.article-list > row:selected { background: alpha(@window_fg_color, 0.14); }
 .article-title { font-size: 1.05em; }
 .article-title.unread { font-weight: 700; }
 .unread-pin { min-width: 9px; min-height: 9px; border-radius: 9px; }

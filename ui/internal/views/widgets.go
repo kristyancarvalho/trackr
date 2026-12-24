@@ -47,12 +47,6 @@ func helpPopover(text string) *gtk.Popover {
 	return popover
 }
 
-func (view *Window) helpButton(key string) *gtk.MenuButton {
-	button := view.newHelp()
-	view.localize(func() { button.SetPopover(helpPopover(view.text(key))) })
-	return button
-}
-
 func (view *Window) dialogHelp(key string) *gtk.MenuButton {
 	button := view.newHelp()
 	button.SetPopover(helpPopover(view.text(key)))

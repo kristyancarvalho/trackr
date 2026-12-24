@@ -97,7 +97,6 @@ func (view *Window) build() {
 	collect := view.iconButton("view-refresh-symbolic", "collect")
 	collect.ConnectClicked(view.collect)
 	header.PackEnd(collect)
-	header.PackEnd(view.helpButton("help_collect"))
 	toolbar.AddTopBar(header)
 
 	view.root = adw.NewToastOverlay()
