@@ -1,0 +1,554 @@
+import asyncio
+import hmac
+import json
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any
+
+from alembic import command
+from alembic.config import Config
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+
+from trackr.ai.providers import ProviderError, provider_status
+from trackr.ai.service import AIService
+from trackr.api.events import Event, EventBus
+from trackr.api.schemas import (
+    ArticlePatch,
+    HighlightCreate,
+    HighlightPatch,
+    NoteCreate,
+    NotePatch,
+    SourceCreate,
+    SourcePatch,
+    TagCreate,
+    TagPatch,
+    TranslationCreate,
+)
+from trackr.articles.retention import PurgeService
+from trackr.articles.service import get_article, list_articles, update_article
+from trackr.config.store import ConfigStore, ConfigurationError
+from trackr.db.models import Image
+from trackr.db.session import create_database_engine, create_session_factory
+from trackr.feeds.collector import FeedCollector, seed_sources
+from trackr.media.cache import ImageCache, ImageCacheError
+from trackr.notes.service import (
+    AnnotationError,
+    create_highlight,
+    create_note,
+    delete_highlight,
+    delete_note,
+    list_notes,
+    update_highlight,
+    update_note,
+)
+from trackr.ranking.scorer import rank_articles
+from trackr.sources.service import SourceService
+from trackr.tags.service import create_tag, delete_tag, list_tags, update_tag
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    manager = config_store()
+    manager.current()
+    alembic_path = os.environ.get("TRACKR_ALEMBIC_CONFIG", "/app/alembic.ini")
+    command.upgrade(Config(alembic_path), "head")
+    engine = create_database_engine()
+    session_factory = create_session_factory(engine)
+    seed_sources(session_factory, manager)
+    media_directory = os.environ.get("TRACKR_MEDIA_DIR", "/media")
+    image_cache = ImageCache(Path(media_directory))
+    event_bus = EventBus()
+    rerank_lock = asyncio.Lock()
+    collector = FeedCollector(
+        session_factory, manager, image_cache=image_cache, event_publisher=event_bus.publish
+    )
+    purge_service = PurgeService(session_factory, Path(media_directory))
+    purge_service.purge_expired(manager.current().retention)
+
+    async def collect_scheduled() -> None:
+        await collector.collect_all()
+        config = manager.current()
+        rank_articles(session_factory, config)
+        await AIService(session_factory, config, rerank_lock=rerank_lock).rerank()
+
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        collect_scheduled,
+        "interval",
+        minutes=manager.current().collection.interval_minutes,
+        id="collect_sources",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        purge_service.purge_expired,
+        "cron",
+        hour=2,
+        args=[manager.current().retention],
+        id="purge_expired_articles",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.start()
+    application.state.engine = engine
+    application.state.session_factory = session_factory
+    application.state.config_store = manager
+    application.state.collector = collector
+    application.state.image_cache = image_cache
+    application.state.source_service = SourceService(session_factory, manager, image_cache)
+    application.state.purge_service = purge_service
+    application.state.scheduler = scheduler
+    application.state.event_bus = event_bus
+    application.state.rerank_lock = rerank_lock
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+        engine.dispose()
+
+
+app = FastAPI(title="trackr", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+
+@lru_cache(maxsize=1)
+def config_store() -> ConfigStore:
+    return ConfigStore.from_environment()
+
+
+def require_token(authorization: Annotated[str | None, Header()] = None) -> None:
+    expected = os.environ.get("TRACKR_TOKEN", "")
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "server_not_configured", "message": "API token is not configured"},
+        )
+    scheme, separator, supplied = (authorization or "").partition(" ")
+    if (
+        scheme.casefold() != "bearer"
+        or not separator
+        or not hmac.compare_digest(supplied, expected)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "unauthorized", "message": "A valid bearer token is required"},
+        )
+
+
+@app.exception_handler(HTTPException)
+async def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
+    error_detail = error.detail
+    if isinstance(error_detail, dict) and "code" in error_detail and "message" in error_detail:
+        detail: dict[str, Any] = error_detail
+    else:
+        detail = {"code": "request_failed", "message": str(error_detail)}
+    return JSONResponse(
+        status_code=error.status_code, content={"error": detail}, headers=error.headers
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "invalid_request", "message": str(error)}},
+    )
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {"code": "internal_error", "message": "An unexpected error occurred"}
+        },
+    )
+
+
+@app.get("/health")
+def health() -> dict[str, dict[str, str]]:
+    return {"data": {"status": "ok"}}
+
+
+@app.get("/config", dependencies=[Depends(require_token)])
+def get_config() -> dict[str, Any]:
+    try:
+        return {"data": config_store().current().model_dump(mode="json", exclude_none=True)}
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=500, detail={"code": "invalid_config", "message": str(error)}
+        ) from error
+
+
+@app.patch("/config", dependencies=[Depends(require_token)])
+def patch_config(changes: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        updated = request.app.state.config_store.update(changes)
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_config", "message": str(error)}
+        ) from error
+    request.app.state.scheduler.reschedule_job(
+        "collect_sources", trigger="interval", minutes=updated.collection.interval_minutes
+    )
+    request.app.state.scheduler.modify_job(
+        "purge_expired_articles", args=[updated.retention]
+    )
+    return {"data": updated.model_dump(mode="json", exclude_none=True)}
+
+
+@app.get("/articles", dependencies=[Depends(require_token)])
+def get_articles(
+    request: Request,
+    q: str | None = None,
+    tag: str | None = None,
+    source: int | None = None,
+    language: str | None = None,
+    saved: bool | None = None,
+    favorite: bool | None = None,
+    unread: bool | None = None,
+    annotated: bool | None = None,
+    min_score: int | None = Query(default=None, ge=0, le=100),
+    cursor: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=30, ge=1, le=100),
+) -> dict[str, Any]:
+    manager: ConfigStore = request.app.state.config_store
+    if min_score is None:
+        threshold = 0 if saved or favorite or annotated else manager.current().ranking.min_score
+    else:
+        threshold = min_score
+    result = list_articles(
+        request.app.state.session_factory,
+        q,
+        tag,
+        source,
+        language,
+        saved,
+        favorite,
+        unread,
+        annotated,
+        threshold,
+        cursor,
+        limit,
+    )
+    return {"data": result}
+
+
+@app.get("/articles/{article_id}", dependencies=[Depends(require_token)])
+def get_article_detail(article_id: int, request: Request) -> dict[str, Any]:
+    article = get_article(request.app.state.session_factory, article_id)
+    if article is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Article not found"}
+        )
+    return {"data": article}
+
+
+@app.patch("/articles/{article_id}", dependencies=[Depends(require_token)])
+def patch_article(article_id: int, changes: ArticlePatch, request: Request) -> dict[str, Any]:
+    updates = changes.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "empty_update",
+                "message": "At least one article field must be provided",
+            },
+        )
+    article = update_article(request.app.state.session_factory, article_id, updates)
+    if article is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Article not found"}
+        )
+    return {"data": article}
+
+
+@app.post("/collect", dependencies=[Depends(require_token)])
+async def collect_now(request: Request) -> dict[str, Any]:
+    report = await request.app.state.collector.collect_all()
+    ranked_articles = rank_articles(
+        request.app.state.session_factory, request.app.state.config_store.current()
+    )
+    rerank = await AIService(
+        request.app.state.session_factory,
+        request.app.state.config_store.current(),
+        rerank_lock=request.app.state.rerank_lock,
+    ).rerank()
+    return {
+        "data": {
+            "processed_sources": report.processed_sources,
+            "collected_articles": report.collected_articles,
+            "ranked_articles": ranked_articles,
+            "ai_rerank": rerank,
+            "unchanged_sources": report.unchanged_sources,
+            "failed_sources": list(report.failed_sources),
+        }
+    }
+
+
+@app.get("/providers", dependencies=[Depends(require_token)])
+def get_providers(request: Request) -> dict[str, Any]:
+    return {"data": provider_status(request.app.state.config_store.current())}
+
+
+@app.post(
+    "/articles/{article_id}/translations", dependencies=[Depends(require_token)], status_code=201
+)
+async def post_translation(
+    article_id: int, value: TranslationCreate, request: Request
+) -> dict[str, Any]:
+    service = AIService(
+        request.app.state.session_factory,
+        request.app.state.config_store.current(),
+        rerank_lock=request.app.state.rerank_lock,
+    )
+    try:
+        translation, created = await service.translate(article_id, value.language)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": str(error)}
+        ) from error
+    except ProviderError as error:
+        raise HTTPException(
+            status_code=503, detail={"code": "provider_unavailable", "message": str(error)}
+        ) from error
+    if created:
+        request.app.state.event_bus.publish(
+            "translation.finished", {"article_id": article_id, "language": value.language}
+        )
+    return {"data": {**translation, "cached": not created}}
+
+
+@app.get("/media/{image_id}", dependencies=[Depends(require_token)])
+def get_media(image_id: int, request: Request) -> FileResponse:
+    with request.app.state.session_factory() as session:
+        image = session.get(Image, image_id)
+        if image is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "Image not found"}
+            )
+        try:
+            path = request.app.state.image_cache.resolve(image.file_path)
+        except ImageCacheError as error:
+            raise HTTPException(
+                status_code=500, detail={"code": "invalid_media_path", "message": str(error)}
+            ) from error
+        media_type = image.media_type
+    if not path.is_file():
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Image file not found"}
+        )
+    return FileResponse(path, media_type=media_type)
+
+
+@app.get("/sources", dependencies=[Depends(require_token)])
+def get_sources(request: Request) -> dict[str, Any]:
+    return {"data": request.app.state.source_service.list()}
+
+
+@app.post("/sources", dependencies=[Depends(require_token)], status_code=201)
+def post_source(value: SourceCreate, request: Request) -> dict[str, Any]:
+    try:
+        source = request.app.state.source_service.create(value.model_dump())
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_source", "message": str(error)}
+        ) from error
+    return {"data": source}
+
+
+@app.patch("/sources/{source_id}", dependencies=[Depends(require_token)])
+def patch_source(source_id: int, changes: SourcePatch, request: Request) -> dict[str, Any]:
+    updates = changes.model_dump(exclude_unset=True, exclude_none=True)
+    try:
+        source = request.app.state.source_service.update(source_id, updates)
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_source", "message": str(error)}
+        ) from error
+    if source is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Source not found"}
+        )
+    return {"data": source}
+
+
+@app.delete("/sources/{source_id}", dependencies=[Depends(require_token)])
+def delete_source(source_id: int, request: Request) -> dict[str, Any]:
+    deleted = request.app.state.source_service.delete(source_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Source not found"}
+        )
+    return {"data": {"deleted": True}}
+
+
+@app.get("/tags", dependencies=[Depends(require_token)])
+def get_tags(request: Request) -> dict[str, Any]:
+    return {"data": list_tags(request.app.state.session_factory)}
+
+
+@app.post("/tags", dependencies=[Depends(require_token)], status_code=201)
+def post_tag(value: TagCreate, request: Request) -> dict[str, Any]:
+    try:
+        tag = create_tag(
+            request.app.state.session_factory, request.app.state.config_store, value.model_dump()
+        )
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_tag", "message": str(error)}
+        ) from error
+    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    return {"data": tag}
+
+
+@app.patch("/tags/{tag_id}", dependencies=[Depends(require_token)])
+def patch_tag(tag_id: int, changes: TagPatch, request: Request) -> dict[str, Any]:
+    try:
+        tag = update_tag(
+            request.app.state.session_factory,
+            request.app.state.config_store,
+            tag_id,
+            changes.model_dump(exclude_unset=True, exclude_none=True),
+        )
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_tag", "message": str(error)}
+        ) from error
+    if tag is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Tag not found"}
+        )
+    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    return {"data": tag}
+
+
+@app.delete("/tags/{tag_id}", dependencies=[Depends(require_token)])
+def remove_tag(tag_id: int, request: Request) -> dict[str, Any]:
+    if not delete_tag(request.app.state.session_factory, request.app.state.config_store, tag_id):
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Tag not found"}
+        )
+    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    return {"data": {"deleted": True}}
+
+
+@app.get("/events", dependencies=[Depends(require_token)])
+async def events(request: Request) -> StreamingResponse:
+    event_bus: EventBus = request.app.state.event_bus
+    subscriber = event_bus.subscribe()
+
+    async def stream() -> AsyncIterator[str]:
+        try:
+            while not await request.is_disconnected():
+                try:
+                    event: Event = await asyncio.wait_for(subscriber.get(), timeout=15)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                payload = json.dumps(event.payload, ensure_ascii=False, separators=(",", ":"))
+                yield f"event: {event.name}\ndata: {payload}\n\n"
+        finally:
+            event_bus.unsubscribe(subscriber)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post(
+    "/articles/{article_id}/highlights", dependencies=[Depends(require_token)], status_code=201
+)
+def post_highlight(article_id: int, value: HighlightCreate, request: Request) -> dict[str, Any]:
+    try:
+        highlight = create_highlight(
+            request.app.state.session_factory, article_id, value.model_dump()
+        )
+    except LookupError as error:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": str(error)}
+        ) from error
+    except AnnotationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_highlight", "message": str(error)}
+        ) from error
+    return {"data": highlight}
+
+
+@app.patch("/highlights/{highlight_id}", dependencies=[Depends(require_token)])
+def patch_highlight(highlight_id: int, changes: HighlightPatch, request: Request) -> dict[str, Any]:
+    try:
+        highlight = update_highlight(
+            request.app.state.session_factory,
+            highlight_id,
+            changes.model_dump(exclude_unset=True, exclude_none=True),
+        )
+    except AnnotationError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_highlight", "message": str(error)}
+        ) from error
+    if highlight is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Highlight not found"}
+        )
+    return {"data": highlight}
+
+
+@app.delete("/highlights/{highlight_id}", dependencies=[Depends(require_token)])
+def remove_highlight(highlight_id: int, request: Request) -> dict[str, Any]:
+    if not delete_highlight(request.app.state.session_factory, highlight_id):
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Highlight not found"}
+        )
+    return {"data": {"deleted": True}}
+
+
+@app.get("/notes", dependencies=[Depends(require_token)])
+def get_notes(request: Request) -> dict[str, Any]:
+    return {"data": list_notes(request.app.state.session_factory)}
+
+
+@app.post("/articles/{article_id}/notes", dependencies=[Depends(require_token)], status_code=201)
+def post_note(article_id: int, value: NoteCreate, request: Request) -> dict[str, Any]:
+    try:
+        note = create_note(request.app.state.session_factory, article_id, value.model_dump())
+    except LookupError as error:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": str(error)}
+        ) from error
+    return {"data": note}
+
+
+@app.patch("/notes/{note_id}", dependencies=[Depends(require_token)])
+def patch_note(note_id: int, changes: NotePatch, request: Request) -> dict[str, Any]:
+    try:
+        note = update_note(
+            request.app.state.session_factory,
+            note_id,
+            changes.model_dump(exclude_unset=True),
+        )
+    except LookupError as error:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": str(error)}
+        ) from error
+    if note is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Note not found"}
+        )
+    return {"data": note}
+
+
+@app.delete("/notes/{note_id}", dependencies=[Depends(require_token)])
+def remove_note(note_id: int, request: Request) -> dict[str, Any]:
+    if not delete_note(request.app.state.session_factory, note_id):
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Note not found"}
+        )
+    return {"data": {"deleted": True}}
