@@ -30,5 +30,5 @@ package() {
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
   install -Dm644 Makefile compose.yaml -t "$pkgdir/usr/share/trackr"
   install -Dm644 config/trackr.example.toml -t "$pkgdir/usr/share/trackr/config"
-  cp -r --no-preserve=ownership backend "$pkgdir/usr/share/trackr/backend"
+  cp -R --no-preserve=ownership backend "$pkgdir/usr/share/trackr/backend"
 }
