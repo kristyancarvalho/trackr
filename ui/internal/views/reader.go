@@ -150,15 +150,11 @@ func (view *Window) openArticle(id int) {
 	}
 	view.reader.requested = id
 	request(view, func(ctx context.Context) (api.Article, error) {
-		article, err := view.client.Article(ctx, id)
-		if err != nil {
-			return article, err
-		}
-		_, err = view.client.PatchArticle(ctx, id, map[string]bool{"read": true})
-		article.Read = true
-		return article, err
+		return view.client.Article(ctx, id)
 	}, func(article api.Article) {
+		view.recordOpening(id)
 		if view.reader.requested == id {
+			article.Read = true
 			view.showArticle(article)
 			view.markRead(id)
 			if view.listView.Collapsed() {
@@ -166,6 +162,13 @@ func (view *Window) openArticle(id int) {
 			}
 		}
 	})
+}
+
+func (view *Window) recordOpening(id int) {
+	view.perform(func(ctx context.Context) error {
+		_, err := view.client.PatchArticle(ctx, id, map[string]bool{"read": true})
+		return err
+	}, func() {})
 }
 
 func (view *Window) showArticle(article api.Article) {
@@ -197,6 +200,7 @@ func (view *Window) renderSelected() {
 	view.showTranslationState()
 	view.renderMarks(*article)
 	view.renderText(*article)
+	view.showPartialText()
 	view.renderImages(*article)
 	view.renderPanel()
 }
@@ -260,7 +264,7 @@ func (view *Window) renderImages(article api.Article) {
 		if image.URL == article.Cover {
 			target = view.reader.cover
 		}
-		view.loadImage(image.URL, func(texture *gdk.Texture) {
+		view.loadImage(image.URL+"?size=reader", func(texture *gdk.Texture) {
 			if view.reader.article != nil && view.reader.article.ID == article.ID {
 				addPicture(target, texture)
 			}

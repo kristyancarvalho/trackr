@@ -15,6 +15,7 @@ const (
 	streamLifetime  = 30 * time.Minute
 	retryDelay      = time.Second
 	collectionEvent = "collection.finished"
+	progressEvent   = "translation.progress"
 )
 
 type collection struct {
@@ -49,6 +50,10 @@ func (view *Window) listen() {
 }
 
 func (view *Window) handleEvent(event api.Event) {
+	if event.Name == progressEvent {
+		view.handleProgress(event.Data)
+		return
+	}
 	if event.Name != "" && event.Name != collectionEvent {
 		return
 	}

@@ -175,6 +175,12 @@ func (view *Window) showHighlight(highlight api.Highlight) {
 }
 
 func (view *Window) currentSelection() (selection, bool) {
+	if article := view.reader.article; article != nil {
+		partial := view.reader.translationBar.pending[article.ID]
+		if partial != nil && partial.paragraphs != nil && view.reader.translation == nil {
+			return selection{}, false
+		}
+	}
 	buffer := view.reader.body.Buffer()
 	start, end, selected := buffer.SelectionBounds()
 	if !selected || strings.TrimSpace(buffer.Text(start, end, true)) == "" {

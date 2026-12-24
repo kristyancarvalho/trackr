@@ -20,7 +20,9 @@ import (
 const (
 	requestTimeout = 30 * time.Second
 	longTimeout    = 15 * time.Minute
-	pageSize       = "50"
+
+	maximumEventBytes = 4 << 20
+	pageSize          = "50"
 )
 
 type Client struct {
@@ -103,6 +105,15 @@ type Translation struct {
 	Title    string `json:"title"`
 	HTML     string `json:"html"`
 	Text     string `json:"text"`
+}
+
+type TranslationProgress struct {
+	ArticleID  int      `json:"article_id"`
+	Language   string   `json:"language"`
+	Completed  int      `json:"completed"`
+	Total      int      `json:"total"`
+	Start      int      `json:"start"`
+	Paragraphs []string `json:"paragraphs"`
 }
 
 type ArticlePage struct {
@@ -318,6 +329,7 @@ func (client *Client) Events(ctx context.Context, output chan<- Event) error {
 		return ctx.Err()
 	}
 	scanner := bufio.NewScanner(response.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), maximumEventBytes)
 	var name string
 	for scanner.Scan() {
 		line := scanner.Text()

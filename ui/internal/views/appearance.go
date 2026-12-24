@@ -15,7 +15,7 @@ const interfaceStyle = `
 @define-color accent_color mix(@window_fg_color, @window_bg_color, 0.2);
 .nav-row { font-weight: normal; }
 button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color, 0.16); font-weight: bold; }
-.reading-progress trough, .reading-progress progress { min-height: 3px; border-radius: 0; border: none; }
+.reading-progress trough, .reading-progress progress { min-height: 2px; border-radius: 0; border: none; }
 .reading-progress trough { background: alpha(@window_fg_color, 0.08); }
 .reading-progress progress { background: alpha(@window_fg_color, 0.75); }
 .translation-bar { padding: 6px 12px; background: alpha(@window_fg_color, 0.07); }
