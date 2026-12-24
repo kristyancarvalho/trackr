@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,12 +18,14 @@ class ManagementApiTests(unittest.TestCase):
             config_path = Path(directory) / "trackr.toml"
             config_path.write_text("[collection]\ninterval_minutes = 30\n", encoding="utf-8")
             config_store.cache_clear()
+            test_token = secrets.token_urlsafe(32)
             with patch.dict(
-                os.environ, {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": "test-token"}
+                os.environ,
+                {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": test_token},
             ):
                 with TestClient(app) as client:
                     client_app = cast(Any, client.app)
-                    headers = {"Authorization": "Bearer test-token"}
+                    headers = {"Authorization": f"Bearer {test_token}"}
                     tag_name = f"kernel-{Path(directory).name}"
                     renamed_tag_name = f"systems-{Path(directory).name}"
                     source_response = client.post(

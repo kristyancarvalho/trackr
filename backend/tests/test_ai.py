@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -158,17 +159,19 @@ class AIEndpointTests(unittest.TestCase):
                 encoding="utf-8",
             )
             config_store.cache_clear()
+            test_token = secrets.token_urlsafe(32)
+            api_key = secrets.token_urlsafe(32)
             with patch.dict(
                 os.environ,
                 {
                     "TRACKR_CONFIG_PATH": str(config_path),
-                    "TRACKR_TOKEN": "test-token",
-                    "OPENAI_API_KEY": "secret-test-value",
+                    "TRACKR_TOKEN": test_token,
+                    "OPENAI_API_KEY": api_key,
                 },
             ):
                 with TestClient(app) as client:
                     response = client.get(
-                        "/providers", headers={"Authorization": "Bearer test-token"}
+                        "/providers", headers={"Authorization": f"Bearer {test_token}"}
                     )
             config_store.cache_clear()
         self.assertEqual(response.status_code, 200)
@@ -176,7 +179,7 @@ class AIEndpointTests(unittest.TestCase):
         openai = next(provider for provider in providers if provider["name"] == "openai")
         self.assertTrue(openai["key_present"])
         self.assertEqual(openai["api_key_env"], "OPENAI_API_KEY")
-        self.assertNotIn("secret-test-value", response.text)
+        self.assertNotIn(api_key, response.text)
 
 
 if __name__ == "__main__":

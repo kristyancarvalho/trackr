@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,14 +56,15 @@ class ConfigStoreTests(unittest.TestCase):
             path = Path(directory) / "trackr.toml"
             path.write_text("[ranking]\nmin_score = 20\n", encoding="utf-8")
             config_store.cache_clear()
+            test_token = secrets.token_urlsafe(32)
             with patch.dict(
-                os.environ, {"TRACKR_CONFIG_PATH": str(path), "TRACKR_TOKEN": "test-token"}
+                os.environ, {"TRACKR_CONFIG_PATH": str(path), "TRACKR_TOKEN": test_token}
             ):
                 with TestClient(app) as client:
                     unauthorized = client.get("/config")
                     response = client.patch(
                         "/config",
-                        headers={"Authorization": "Bearer test-token"},
+                        headers={"Authorization": f"Bearer {test_token}"},
                         json={
                             "ranking": {"min_score": 45},
                             "collection": {"interval_minutes": 45},

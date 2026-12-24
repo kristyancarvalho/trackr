@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,8 +18,10 @@ class NotesApiTests(unittest.TestCase):
             config_path = Path(directory) / "trackr.toml"
             config_path.write_text("[ranking]\nmin_score = 0\n", encoding="utf-8")
             config_store.cache_clear()
+            test_token = secrets.token_urlsafe(32)
             with patch.dict(
-                os.environ, {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": "test-token"}
+                os.environ,
+                {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": test_token},
             ):
                 with TestClient(app) as client:
                     client_app = cast(Any, client.app)
@@ -33,7 +36,7 @@ class NotesApiTests(unittest.TestCase):
                         session.add(article)
                         session.commit()
                         article_id = article.id
-                    headers = {"Authorization": "Bearer test-token"}
+                    headers = {"Authorization": f"Bearer {test_token}"}
                     start = text.index("Select this exact passage.")
                     highlight = client.post(
                         f"/articles/{article_id}/highlights",

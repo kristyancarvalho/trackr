@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,8 +29,10 @@ class HealthTests(unittest.TestCase):
             config_path = Path(directory) / "trackr.toml"
             config_path.write_text("[ranking]\nmin_score = 20\n", encoding="utf-8")
             config_store.cache_clear()
+            test_token = secrets.token_urlsafe(32)
             with patch.dict(
-                os.environ, {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": "test-token"}
+                os.environ,
+                {"TRACKR_CONFIG_PATH": str(config_path), "TRACKR_TOKEN": test_token},
             ):
                 with TestClient(app) as client:
                     client_app = cast(Any, client.app)
@@ -46,7 +49,7 @@ class HealthTests(unittest.TestCase):
                         session.add(article)
                         session.commit()
                         article_id = article.id
-                    headers = {"Authorization": "Bearer test-token"}
+                    headers = {"Authorization": f"Bearer {test_token}"}
                     search = client.get("/articles?q=linux&min_score=0", headers=headers)
                     update = client.patch(
                         f"/articles/{article_id}", headers=headers, json={"saved": True}

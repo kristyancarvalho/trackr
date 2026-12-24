@@ -113,9 +113,10 @@ class FeedUtilityTests(unittest.TestCase):
             engine.dispose()
 
     def test_image_cache_rejects_svg_and_non_image_data(self) -> None:
-        image_cache = ImageCache(Path("/tmp/trackr-test-media"))
-        with self.assertRaises(ImageCacheError):
-            image_cache._inspect(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+        with tempfile.TemporaryDirectory() as directory:
+            image_cache = ImageCache(Path(directory))
+            with self.assertRaises(ImageCacheError):
+                image_cache._inspect(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>")
 
     def test_fetcher_enforces_response_limit_without_network_access(self) -> None:
         async def scenario() -> None:
