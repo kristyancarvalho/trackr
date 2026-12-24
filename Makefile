@@ -11,6 +11,8 @@ setup:
 	@test -f .env || { umask 077; token="$$(openssl rand -hex 32)"; printf 'TRACKR_TOKEN=%s\n' "$$token" > .env; }
 	@test -f config/trackr.toml || cp config/trackr.example.toml config/trackr.toml
 	@if [ ! -f "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr/ui.env" ]; then token="$$(sed -n 's/^TRACKR_TOKEN=//p' .env)"; umask 077; printf 'TRACKR_API_URL=http://127.0.0.1:8000\nTRACKR_TOKEN=%s\n' "$$token" > "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr/ui.env"; fi
+	@grep -q '^TRACKR_GID=' .env || printf 'TRACKR_GID=%s\n' "$$(id -g)" >> .env
+	@chmod g+w config config/trackr.toml
 	@chmod 600 .env "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr/ui.env"
 	@printf '%s\n' 'Configuration is ready.'
 
@@ -46,5 +48,5 @@ ui-install: ui-build
 	@printf '%s\n' 'Installed trackr for the current user.'
 
 backup:
-	@mkdir -p backups
-	docker run --rm -v trackr_trackr-data:/data:ro -v trackr_trackr-media:/media:ro -v "$(CURDIR)/backups:/backup" alpine sh -c 'tar -czf /backup/trackr-$$(date -u +%Y%m%dT%H%M%SZ).tar.gz -C / data media'
+	@mkdir -p backups && chmod 770 backups
+	docker compose run --rm --build --volume "$(CURDIR)/backups:/backup" backend python -m trackr.db.backup

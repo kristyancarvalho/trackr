@@ -1,7 +1,10 @@
+name: trackr
+
 services:
   backend:
     build:
       context: ./backend
+    user: "10001:${TRACKR_GID:-1000}"
     env_file:
       - .env
     environment:
@@ -14,8 +17,7 @@ services:
     volumes:
       - trackr-data:/data
       - trackr-media:/media
-      - ./config/trackr.toml:/config/trackr.toml:ro
-      - ./config/default-sources.toml:/config/default-sources.toml:ro
+      - ./config:/config
     init: true
     restart: unless-stopped
     healthcheck:
