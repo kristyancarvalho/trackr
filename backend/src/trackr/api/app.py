@@ -13,13 +13,21 @@ from typing import Annotated, Any
 from alembic import command
 from alembic.config import Config
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from trackr.ai.providers import ProviderError, provider_status
+from trackr.ai.providers import (
+    ProviderError,
+    create_provider,
+    is_known_provider,
+    list_models,
+    provider_status,
+)
+from trackr.ai.secrets import KeyStore
 from trackr.ai.service import AIService
 from trackr.api.events import Event, EventBus
 from trackr.api.schemas import (
@@ -38,10 +46,10 @@ from trackr.articles.filters import ArticleFilters
 from trackr.articles.retention import PurgeService
 from trackr.articles.service import get_article, list_articles, update_article
 from trackr.config.store import ConfigStore, ConfigurationError
-from trackr.db.models import Image
+from trackr.db.models import Article, Image
 from trackr.db.session import create_database_engine, create_session_factory
 from trackr.feeds.collector import CollectionReport, FeedCollector, seed_sources
-from trackr.media.cache import ImageCache, ImageCacheError
+from trackr.media.cache import ImageCache, ImageCacheError, make_thumbnail
 from trackr.notes.service import (
     AnnotationError,
     create_highlight,
@@ -58,6 +66,28 @@ from trackr.tags.service import create_tag, delete_tag, list_tags, update_tag
 
 logger = logging.getLogger("trackr.api")
 STARTUP_COLLECTION_DELAY = timedelta(seconds=15)
+MAXIMUM_KEY_LENGTH = 500
+NOTIFICATION_TITLES = 3
+
+
+def newest_article_id(session_factory: sessionmaker[Session]) -> int:
+    with session_factory() as session:
+        return session.scalar(select(func.max(Article.id))) or 0
+
+
+def visible_since(
+    session_factory: sessionmaker[Session], article_id: int, min_score: int
+) -> tuple[int, list[str]]:
+    conditions = (Article.id > article_id, Article.score >= min_score)
+    with session_factory() as session:
+        total = session.scalar(select(func.count()).select_from(Article).where(*conditions)) or 0
+        titles = session.scalars(
+            select(Article.title)
+            .where(*conditions)
+            .order_by(Article.score.desc(), Article.id.desc())
+            .limit(NOTIFICATION_TITLES)
+        ).all()
+    return total, list(titles)
 
 
 async def collect_and_rank(
@@ -66,14 +96,20 @@ async def collect_and_rank(
     manager: ConfigStore,
     event_bus: EventBus,
 ) -> tuple[CollectionReport, int]:
+    newest = await asyncio.to_thread(newest_article_id, session_factory)
     report = await collector.collect_all()
     ranked_articles = await asyncio.to_thread(rank_articles, session_factory, manager.current())
+    new_articles, titles = await asyncio.to_thread(
+        visible_since, session_factory, newest, manager.current().ranking.min_score
+    )
     event_bus.publish(
         "collection.finished",
         {
             "processed_sources": report.processed_sources,
             "collected_articles": report.collected_articles,
             "failed_sources": list(report.failed_sources),
+            "new_articles": new_articles,
+            "titles": titles,
         },
     )
     return report, ranked_articles
@@ -293,6 +329,58 @@ def get_providers(request: Request) -> dict[str, Any]:
     return {"data": provider_status(request.app.state.config_store.current())}
 
 
+def require_provider(name: str, request: Request) -> None:
+    if not is_known_provider(request.app.state.config_store.current(), name):
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Provider not found"}
+        )
+
+
+@app.put("/providers/{name}/key", dependencies=[Depends(require_token)])
+def put_provider_key(
+    name: str, value: Annotated[dict[str, Any], Body()], request: Request
+) -> dict[str, Any]:
+    require_provider(name, request)
+    key = value.get("key")
+    if not isinstance(key, str) or not 0 < len(key.strip()) <= MAXIMUM_KEY_LENGTH:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_key", "message": "Provide an API key"}
+        )
+    KeyStore().set(name, key.strip())
+    return {"data": {"stored": True}}
+
+
+@app.delete("/providers/{name}/key", dependencies=[Depends(require_token)])
+def delete_provider_key(name: str, request: Request) -> dict[str, Any]:
+    require_provider(name, request)
+    KeyStore().delete(name)
+    return {"data": {"deleted": True}}
+
+
+@app.get("/providers/{name}/models", dependencies=[Depends(require_token)])
+async def get_provider_models(name: str, request: Request) -> dict[str, Any]:
+    require_provider(name, request)
+    try:
+        models = await list_models(request.app.state.config_store.current(), name)
+    except ProviderError as error:
+        raise HTTPException(
+            status_code=503, detail={"code": "provider_unavailable", "message": str(error)}
+        ) from error
+    return {"data": models}
+
+
+@app.post("/providers/test", dependencies=[Depends(require_token)])
+async def test_provider(request: Request) -> dict[str, Any]:
+    try:
+        provider = create_provider(request.app.state.config_store.current())
+        await provider.complete("Reply with the single word OK.", "OK?")
+    except ProviderError as error:
+        raise HTTPException(
+            status_code=503, detail={"code": "provider_unavailable", "message": str(error)}
+        ) from error
+    return {"data": {"ok": True}}
+
+
 @app.post(
     "/articles/{article_id}/translations", dependencies=[Depends(require_token)], status_code=201
 )
@@ -322,7 +410,7 @@ async def post_translation(
 
 
 @app.get("/media/{image_id}", dependencies=[Depends(require_token)])
-def get_media(image_id: int, request: Request) -> FileResponse:
+def get_media(image_id: int, request: Request, thumbnail: bool = False) -> Response:
     with request.app.state.session_factory() as session:
         image = session.get(Image, image_id)
         if image is None:
@@ -340,6 +428,8 @@ def get_media(image_id: int, request: Request) -> FileResponse:
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": "Image file not found"}
         )
+    if thumbnail:
+        return Response(make_thumbnail(path), media_type="image/jpeg")
     return FileResponse(path, media_type=media_type)
 
 

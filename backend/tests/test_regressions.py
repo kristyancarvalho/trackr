@@ -7,11 +7,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import isolation as isolation
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from trackr.ai.providers import parse_score
+from trackr.ai.providers import parse_score, provider_status, resolve_key
+from trackr.ai.secrets import KeyStore
 from trackr.articles.filters import ArticleFilters
 from trackr.articles.service import list_articles
 from trackr.config.models import AppConfig, TagConfig
@@ -109,6 +111,19 @@ class RegressionTests(unittest.TestCase):
     def test_unsafe_links_are_not_exposed(self) -> None:
         document = render_document("<p><a href='javascript:alert(1)'>x</a></p>")
         self.assertEqual((document.text, document.spans), ("x", ()))
+
+    def test_app_keys_are_private_and_environment_keys_win(self) -> None:
+        config = AppConfig()
+        store = KeyStore()
+        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            store.set("openai", "stored-value")
+            self.assertEqual(store.path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(resolve_key(config, "openai"), ("stored-value", "app"))
+            self.assertNotIn("stored-value", str(provider_status(config)))
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "from-environment"}):
+                self.assertEqual(resolve_key(config, "openai")[1], "environment")
+            store.delete("openai")
+            self.assertEqual(resolve_key(config, "openai"), ("", None))
 
     def test_fenced_scores_are_accepted(self) -> None:
         self.assertEqual(parse_score('```json\n{"score": 70}\n```'), 70)
