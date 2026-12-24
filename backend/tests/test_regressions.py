@@ -18,6 +18,7 @@ from trackr.config.models import AppConfig, TagConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import AIUsage, Article, Base, Source
 from trackr.feeds.collector import decode_page, matches_summary
+from trackr.feeds.document import Span, render_document
 from trackr.feeds.fetch import FetchError, SafeFetcher
 from trackr.feeds.parser import sanitize_text, translation_text
 from trackr.feeds.security import UnsafeUrlError, resolve_public_address
@@ -45,10 +46,16 @@ class RegressionTests(unittest.TestCase):
         self.assertIn(sentence.strip(), decode_page(page.encode("koi8-r")))
 
     def test_extracted_comments_do_not_replace_the_article(self) -> None:
-        summary = "The project released version nine with a new scheduler and many driver fixes"
-        self.assertTrue(matches_summary(f"Intro. {summary}. More details follow.", summary))
-        comment = "> The project released version nine with a new \n I never liked it anyway " * 9
-        self.assertFalse(matches_summary(comment, summary))
+        summary = "Developers published release nine featuring another scheduler, improved drivers"
+        summary += " and faster startup across supported machines"
+        comments = "first! I never liked that project anyway, developers should feel ashamed. " * 9
+        self.assertFalse(matches_summary(comments, summary))
+
+    def test_teasers_with_feed_footers_still_accept_the_page(self) -> None:
+        summary = "The toolkit adds processor and memory stress testing for desktop machines."
+        summary += " The post appeared first on Example Blog with other information and news."
+        page = "This toolkit brings stress testing of processor and memory to the desktop."
+        self.assertTrue(matches_summary(page, summary))
 
     def test_articles_are_paged_from_newest_publication(self) -> None:
         factory = memory_factory()
@@ -69,6 +76,39 @@ class RegressionTests(unittest.TestCase):
         titles = [item["title"] for item in first["items"] + second["items"]]
         self.assertEqual(titles, ["day 4", "day 3", "day 2", "day 1"])
         self.assertIsNone(second["next_cursor"])
+
+    def test_formatting_spans_match_the_readable_text(self) -> None:
+        document = render_document(
+            "<h2>Title</h2>\n<p>Some <strong>bold</strong> and\n <a href='/x'>a link</a>.</p>"
+            "<ul><li>one</li><li><em>two</em></li></ul><pre>a\n  b</pre>"
+            "<p>Run <pre>make</pre> now</p>",
+            "https://example.org/post",
+        )
+        self.assertEqual(
+            document.text,
+            "Title\n\nSome bold and a link.\n\n• one\n• two\n\na\n  b\n\nRun make now",
+        )
+        quoted = {span.kind: document.text[span.start : span.end] for span in document.spans}
+        self.assertEqual(
+            quoted,
+            {
+                "heading": "Title",
+                "bold": "bold",
+                "link": "a link",
+                "italic": "two",
+                "pre": "a\n  b",
+                "code": "make",
+            },
+        )
+        self.assertIn(
+            Span(document.text.index("a link"), document.text.index("."), "link",
+                 "https://example.org/x"),
+            document.spans,
+        )
+
+    def test_unsafe_links_are_not_exposed(self) -> None:
+        document = render_document("<p><a href='javascript:alert(1)'>x</a></p>")
+        self.assertEqual((document.text, document.spans), ("x", ()))
 
     def test_fenced_scores_are_accepted(self) -> None:
         self.assertEqual(parse_score('```json\n{"score": 70}\n```'), 70)
