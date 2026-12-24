@@ -33,12 +33,33 @@ class ImageCacheError(Exception):
     pass
 
 
-def make_thumbnail(path: Path) -> bytes:
+READER_WIDTH = 1440
+VARIANT_QUALITY = 85
+
+
+def image_variant(path: Path, kind: str) -> Path:
+    for suffix in (".jpg", ".png"):
+        existing = path.with_name(f"{path.stem}.{kind}{suffix}")
+        if existing.is_file():
+            return existing
     with PillowImage.open(path) as image:
-        image.thumbnail(THUMBNAIL_SIZE)
+        if kind == "reader" and image.width <= READER_WIDTH:
+            return path
+        transparent = image.has_transparency_data
+        image.thumbnail(THUMBNAIL_SIZE if kind == "thumbnail" else (READER_WIDTH, image.height))
+        suffix = ".png" if transparent else ".jpg"
+        target = path.with_name(f"{path.stem}.{kind}{suffix}")
         output = io.BytesIO()
-        image.convert("RGB").save(output, "JPEG", quality=THUMBNAIL_QUALITY)
-    return output.getvalue()
+        if transparent:
+            image.convert("RGBA").save(output, "PNG")
+        else:
+            quality = THUMBNAIL_QUALITY if kind == "thumbnail" else VARIANT_QUALITY
+            image.convert("RGB").save(output, "JPEG", quality=quality)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".variant-", dir=path.parent)
+    with os.fdopen(descriptor, "wb") as variant:
+        variant.write(output.getvalue())
+    os.replace(temporary_name, target)
+    return target
 
 
 class ImageCache:
@@ -67,6 +88,7 @@ class ImageCache:
                 result = await self.fetcher.get(url, max_bytes)
                 media_type, extension, width, height = self._inspect(result.body)
                 file_path = self._store(article_id, result.body, extension)
+                image_variant(self.resolve(file_path), "thumbnail")
                 with session_factory() as session:
                     session.add(
                         Image(

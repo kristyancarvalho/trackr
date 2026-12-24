@@ -29,19 +29,19 @@ func (view *Window) loadImage(path string, show func(*gdk.Texture)) {
 	go func() {
 		view.thumbnails.slots <- struct{}{}
 		data, err := view.client.Media(context.Background(), path)
-		<-view.thumbnails.slots
+		defer func() { <-view.thumbnails.slots }()
 		if err != nil {
 			return
 		}
-		onMain(func() { view.showImage(path, data, show) })
+		texture, err := gdk.NewTextureFromBytes(glib.NewBytesWithGo(data))
+		if err != nil {
+			return
+		}
+		onMain(func() { view.showImage(path, texture, show) })
 	}()
 }
 
-func (view *Window) showImage(path string, data []byte, show func(*gdk.Texture)) {
-	texture, err := gdk.NewTextureFromBytes(glib.NewBytesWithGo(data))
-	if err != nil {
-		return
-	}
+func (view *Window) showImage(path string, texture *gdk.Texture, show func(*gdk.Texture)) {
 	if len(view.thumbnails.textures) >= cachedImages {
 		clear(view.thumbnails.textures)
 	}

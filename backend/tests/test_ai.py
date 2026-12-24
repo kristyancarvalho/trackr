@@ -110,6 +110,45 @@ class AIServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Private note must stay local", " ".join(prompts))
         self.assertEqual(len(prompts), 2)
 
+    async def test_translation_retries_only_the_failed_chunk_and_reports_progress(self) -> None:
+        paragraphs = ["first " * 300, "second " * 300, "third " * 300]
+        attempts: dict[str, int] = {}
+
+        async def respond(request: httpx.Request) -> httpx.Response:
+            prompt = json.loads(request.content)["messages"][1]["content"]
+            if "Paragraphs: " not in prompt:
+                return httpx.Response(200, json={"choices": [{"message": {"content": "T"}}]})
+            values = json.loads(prompt.split("Paragraphs: ", 1)[1])
+            word = values[0].split()[0]
+            attempts[word] = attempts.get(word, 0) + 1
+            if word == "second" and attempts[word] == 1:
+                return httpx.Response(429)
+            text = json.dumps([f"pt {value.split()[0]}" for value in values])
+            return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+        with self.session_factory() as session:
+            article = Article(
+                canonical_url="https://ai.example/long",
+                url_hash="b" * 64,
+                title="Long",
+                text="\n\n".join(paragraphs),
+            )
+            session.add(article)
+            session.commit()
+            article_id = article.id
+        config = AppConfig.model_validate(
+            {"translation": {"provider": "openai", "model": "fixture/model"}}
+        )
+        service = AIService(self.session_factory, config, httpx.MockTransport(respond))
+        progress: list[dict[str, object]] = []
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "fixture-token"}):
+            with patch("trackr.ai.service.RETRY_DELAYS", (0.0, 0.0)):
+                translation, _ = await service.translate(article_id, "pt-BR", progress.append)
+        self.assertEqual(translation["text"], "pt first\n\npt second\n\npt third")
+        self.assertEqual(attempts, {"first": 1, "second": 2, "third": 1})
+        self.assertEqual([event["completed"] for event in progress], [1, 2, 3])
+        self.assertEqual(sorted(event["start"] for event in progress), [0, 1, 2])
+
     async def test_rerank_obeys_daily_limit(self) -> None:
         calls = 0
 
