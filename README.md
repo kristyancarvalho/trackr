@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.png" alt="trackr: sniffing out Linux and open source news" width="100%">
-
-# trackr
+<h1><img src="docs/assets/trackr.svg" alt="trackr." width="360"></h1>
 
 **A self-hosted reader for Linux and open source news.**<br>
 Any language, as long as it matters. Translated by the AI provider you choose.
@@ -94,7 +92,7 @@ Details: [docs/development.md](docs/development.md) and [CONTRIBUTING.md](CONTRI
 
 ## Brand
 
-Meet Faro, the fennec fox that listens for news with those oversized ears.
+The logo is typographic: the name followed by a colored period.
 
 Details: [docs/branding.md](docs/branding.md).
 
