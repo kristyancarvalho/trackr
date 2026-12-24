@@ -1,11 +1,15 @@
 package views
 
 import (
-	"context"
-
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
 	"github.com/kristyancarvalho/trackr/ui/internal/api"
+)
+
+const (
+	highlightBackground = "#c9c9c9"
+	pendingBackground   = "#a3a3a3"
+	highlightForeground = "#111111"
 )
 
 type textStyle map[string]any
@@ -20,6 +24,12 @@ var textStyles = map[string]textStyle{
 	"link":    {"underline": pango.UnderlineSingle},
 }
 
+var (
+	markedStyle  = textStyle{"background": highlightBackground, "foreground": highlightForeground}
+	notedStyle   = textStyle{"background": highlightBackground, "foreground": highlightForeground, "underline": pango.UnderlineDouble}
+	pendingStyle = textStyle{"background": pendingBackground, "foreground": highlightForeground}
+)
+
 func (view *Window) applyFormatting(buffer *gtk.TextBuffer, spans []api.Span, length int) {
 	tags := map[string]*gtk.TextTag{}
 	for _, span := range spans {
@@ -32,11 +42,54 @@ func (view *Window) applyFormatting(buffer *gtk.TextBuffer, spans []api.Span, le
 			tag = newTag(buffer, style)
 			tags[span.Kind] = tag
 		}
-		buffer.ApplyTag(tag, buffer.IterAtOffset(span.Start), buffer.IterAtOffset(span.End))
+		applyTag(buffer, tag, span.Start, span.End)
 		if span.Kind == "link" {
 			view.reader.links = append(view.reader.links, span)
 		}
 	}
+}
+
+func (view *Window) applyHighlights(buffer *gtk.TextBuffer) {
+	marked := newTag(buffer, markedStyle)
+	noted := newTag(buffer, notedStyle)
+	for _, highlight := range view.visibleHighlights() {
+		tag := marked
+		if len(view.notesFor(highlight.ID)) > 0 {
+			tag = noted
+		}
+		applyTag(buffer, tag, highlight.Start, highlight.End)
+	}
+	if pending := view.panel.draft.selection; pending != nil {
+		applyTag(buffer, newTag(buffer, pendingStyle), pending.start, pending.end)
+	}
+}
+
+func (view *Window) visibleHighlights() []api.Highlight {
+	if view.reader.article == nil {
+		return nil
+	}
+	_, body, translationID := view.shownText()
+	length := len([]rune(body))
+	var visible []api.Highlight
+	for _, highlight := range view.reader.article.Highlights {
+		if appliesTo(highlight, translationID, length) {
+			visible = append(visible, highlight)
+		}
+	}
+	return visible
+}
+
+func appliesTo(highlight api.Highlight, translationID, length int) bool {
+	target := 0
+	if highlight.TranslationID != nil {
+		target = *highlight.TranslationID
+	}
+	inside := highlight.Start >= 0 && highlight.Start < highlight.End && highlight.End <= length
+	return target == translationID && !highlight.Detached && inside
+}
+
+func applyTag(buffer *gtk.TextBuffer, tag *gtk.TextTag, start, end int) {
+	buffer.ApplyTag(tag, buffer.IterAtOffset(start), buffer.IterAtOffset(end))
 }
 
 func newTag(buffer *gtk.TextBuffer, style textStyle) *gtk.TextTag {
@@ -46,28 +99,4 @@ func newTag(buffer *gtk.TextBuffer, style textStyle) *gtk.TextTag {
 	}
 	buffer.TagTable().Add(tag)
 	return tag
-}
-
-func (view *Window) attachLinks() {
-	click := gtk.NewGestureClick()
-	click.ConnectReleased(func(_ int, x, y float64) { view.followLink(x, y) })
-	view.reader.body.AddController(click)
-}
-
-func (view *Window) followLink(x, y float64) {
-	if _, _, selected := view.reader.body.Buffer().SelectionBounds(); selected {
-		return
-	}
-	column, line := view.reader.body.WindowToBufferCoords(gtk.TextWindowWidget, int(x), int(y))
-	iter, found := view.reader.body.IterAtLocation(column, line)
-	if !found {
-		return
-	}
-	offset := iter.Offset()
-	for _, link := range view.reader.links {
-		if offset >= link.Start && offset < link.End {
-			gtk.NewURILauncher(link.Href).Launch(context.Background(), &view.window.Window, nil)
-			return
-		}
-	}
 }

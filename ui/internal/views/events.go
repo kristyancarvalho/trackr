@@ -2,13 +2,25 @@ package views
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
+
+	"github.com/diamondburned/gotk4/pkg/gio/v2"
+	"github.com/kristyancarvalho/trackr/ui/internal/api"
 )
 
 const (
-	streamLifetime = 30 * time.Minute
-	retryDelay     = time.Second
+	streamLifetime  = 30 * time.Minute
+	retryDelay      = time.Second
+	collectionEvent = "collection.finished"
 )
+
+type collection struct {
+	NewArticles int      `json:"new_articles"`
+	Titles      []string `json:"titles"`
+}
 
 func (view *Window) watchEvents() {
 	go func() {
@@ -22,21 +34,43 @@ func (view *Window) watchEvents() {
 func (view *Window) listen() {
 	ctx, cancel := context.WithTimeout(context.Background(), streamLifetime)
 	defer cancel()
-	events := make(chan string, 4)
+	events := make(chan api.Event, 4)
 	finished := make(chan error, 1)
 	go func() {
 		finished <- view.client.Events(ctx, events)
 		close(events)
 	}()
 	for event := range events {
-		if event == "" || event == "collection.finished" {
-			onMain(func() {
-				view.refreshSidebar()
-				view.reload()
-			})
-		}
+		onMain(func() { view.handleEvent(event) })
 	}
 	if err := <-finished; err != nil && ctx.Err() == nil {
 		onMain(func() { view.status.SetText(view.text("reconnecting")) })
 	}
+}
+
+func (view *Window) handleEvent(event api.Event) {
+	if event.Name != "" && event.Name != collectionEvent {
+		return
+	}
+	view.refreshSidebar()
+	view.reload()
+	var result collection
+	if event.Name == collectionEvent && json.Unmarshal(event.Data, &result) == nil && result.NewArticles > 0 {
+		view.announce(result)
+	}
+}
+
+func (view *Window) announce(result collection) {
+	title := view.text("new_article")
+	if result.NewArticles > 1 {
+		title = fmt.Sprintf(view.text("new_articles"), result.NewArticles)
+	}
+	view.toast(title)
+	if !view.notify {
+		return
+	}
+	notification := gio.NewNotification(title)
+	notification.SetBody(strings.Join(result.Titles, "\n"))
+	notification.SetDefaultAction("app.show")
+	view.application.SendNotification("new-articles", notification)
 }

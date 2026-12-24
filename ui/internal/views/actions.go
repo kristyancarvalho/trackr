@@ -3,20 +3,13 @@ package views
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
+	"github.com/diamondburned/gotk4/pkg/gio/v2"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/kristyancarvalho/trackr/ui/internal/api"
 )
-
-type selection struct {
-	start         int
-	end           int
-	quoted        string
-	translationID *int
-}
 
 func (view *Window) toggleSaved() {
 	if article := view.reader.article; article != nil {
@@ -37,7 +30,7 @@ func (view *Window) updateMark(key string, value bool) {
 	}, func(article api.Article) {
 		if view.reader.article != nil && view.reader.article.ID == id {
 			view.reader.article = &article
-			view.renderSelected()
+			view.renderMarks(article)
 		}
 	})
 }
@@ -47,42 +40,37 @@ func (view *Window) translate() {
 	if article == nil {
 		return
 	}
+	view.closeComposer()
 	if view.reader.translation != nil {
 		view.reader.translation = nil
-		view.renderText(*article)
+		view.renderSelected()
 		return
 	}
 	id := article.ID
-	request(view, func(ctx context.Context) (api.Translation, error) {
-		settings, err := view.client.Config(ctx)
-		if err != nil {
-			return api.Translation{}, err
+	view.status.SetText(view.text("translating"))
+	request(view, func(ctx context.Context) (map[string]any, error) {
+		return view.client.Config(ctx)
+	}, func(settings map[string]any) {
+		if nestedString(settings, "translation", "provider") == "" || nestedString(settings, "translation", "model") == "" {
+			view.status.SetText("")
+			view.toast(view.text("configure_ai"))
+			view.openPreferences(aiPage)
+			return
 		}
-		return view.client.Translate(ctx, id, nestedString(settings, "translation", "target_language"))
-	}, func(translation api.Translation) {
-		if view.reader.article != nil && view.reader.article.ID == id {
-			view.reader.translation = &translation
-			view.renderText(*view.reader.article)
-		}
+		view.requestTranslation(id, nestedString(settings, "translation", "target_language"))
 	})
 }
 
-func (view *Window) currentSelection() (selection, bool) {
-	buffer := view.reader.body.Buffer()
-	start, end, selected := buffer.SelectionBounds()
-	if !selected || strings.TrimSpace(buffer.Text(start, end, true)) == "" {
-		return selection{}, false
-	}
-	result := selection{start: start.Offset(), end: end.Offset(), quoted: buffer.Text(start, end, true)}
-	if view.reader.translation != nil {
-		id := view.reader.translation.ID
-		result.translationID = &id
-	}
-	return result, true
-}
-
-func (view *Window) createHighlight(ctx context.Context, articleID int, selected selection) (api.Highlight, error) {
-	return view.client.CreateHighlight(ctx, articleID, selected.start, selected.end, selected.quoted, selected.translationID)
+func (view *Window) requestTranslation(id int, language string) {
+	request(view, func(ctx context.Context) (api.Translation, error) {
+		return view.client.Translate(ctx, id, language)
+	}, func(translation api.Translation) {
+		if view.reader.article != nil && view.reader.article.ID == id {
+			view.reader.translation = &translation
+			view.renderSelected()
+			view.status.SetText(languageName(translation.Language))
+		}
+	})
 }
 
 func (view *Window) highlightSelection() {
@@ -92,52 +80,14 @@ func (view *Window) highlightSelection() {
 	}
 	selected, ok := view.currentSelection()
 	if !ok {
-		view.showError(errors.New(view.text("select_text")))
+		view.toast(view.text("select_text"))
 		return
 	}
-	id := article.ID
+	id, existing := article.ID, article.Highlights
 	view.perform(func(ctx context.Context) error {
-		_, err := view.createHighlight(ctx, id, selected)
+		_, err := view.ensureHighlight(ctx, id, selected, existing)
 		return err
 	}, func() { view.openArticle(id) })
-}
-
-func (view *Window) addNote() {
-	article := view.reader.article
-	if article == nil {
-		return
-	}
-	id := article.ID
-	selected, hasSelection := view.currentSelection()
-	dialog := gtk.NewDialog()
-	dialog.SetTitle(view.text("note_prompt"))
-	dialog.SetTransientFor(&view.window.Window)
-	dialog.SetModal(true)
-	entry := gtk.NewEntry()
-	entry.SetPlaceholderText(view.text("note_prompt"))
-	dialog.ContentArea().Append(entry)
-	dialog.AddButton(view.text("cancel"), int(gtk.ResponseCancel))
-	dialog.AddButton(view.text("apply"), int(gtk.ResponseAccept))
-	dialog.ConnectResponse(func(response int) {
-		value := strings.TrimSpace(entry.Text())
-		dialog.Close()
-		if response != int(gtk.ResponseAccept) || value == "" {
-			return
-		}
-		view.perform(func(ctx context.Context) error {
-			var highlightID *int
-			if hasSelection {
-				highlight, err := view.createHighlight(ctx, id, selected)
-				if err != nil {
-					return err
-				}
-				highlightID = &highlight.ID
-			}
-			_, err := view.client.CreateNote(ctx, id, value, highlightID)
-			return err
-		}, func() { view.openArticle(id) })
-	})
-	dialog.Present()
 }
 
 func (view *Window) deleteHighlight(id int) {
@@ -157,13 +107,24 @@ func (view *Window) deleteAnnotation(remove func(context.Context) error) {
 
 func (view *Window) collect() {
 	if view.client == nil {
+		view.showError(errors.New(view.text("backend_error")))
 		return
 	}
-	view.status.SetText(view.text("loading"))
+	view.status.SetText(view.text("collecting"))
 	view.perform(view.client.Collect, func() {
 		view.refreshSidebar()
 		view.reload()
 	})
+}
+
+func (view *Window) addActions() {
+	show := gio.NewSimpleAction("show", nil)
+	show.ConnectActivate(func(*glib.Variant) { view.Present() })
+	view.application.AddAction(show)
+	quit := gio.NewSimpleAction("quit", nil)
+	quit.ConnectActivate(func(*glib.Variant) { view.application.Quit() })
+	view.application.AddAction(quit)
+	view.application.SetAccelsForAction("app.quit", []string{"<Control>q"})
 }
 
 func (view *Window) attachShortcuts() {
@@ -193,6 +154,11 @@ func (view *Window) attachShortcuts() {
 }
 
 func (view *Window) typing() bool {
-	_, editing := view.window.Focus().(*gtk.Text)
-	return editing || view.window.VisibleDialog() != nil
+	switch focused := view.window.Focus().(type) {
+	case *gtk.Text:
+		return true
+	case *gtk.TextView:
+		return focused.Editable()
+	}
+	return view.window.VisibleDialog() != nil
 }

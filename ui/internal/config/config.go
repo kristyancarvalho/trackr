@@ -14,15 +14,11 @@ type Settings struct {
 }
 
 func Load() (Settings, error) {
-	configHome := os.Getenv("XDG_CONFIG_HOME")
-	if configHome == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return Settings{}, err
-		}
-		configHome = filepath.Join(userHome, ".config")
+	base, err := directory()
+	if err != nil {
+		return Settings{}, err
 	}
-	file, err := os.Open(filepath.Join(configHome, "trackr", "ui.env"))
+	file, err := os.Open(filepath.Join(base, "ui.env"))
 	if err != nil {
 		return Settings{}, errors.New("run make setup to create the desktop configuration")
 	}
