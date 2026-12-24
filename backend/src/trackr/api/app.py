@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from alembic import command
 from alembic.config import Config
@@ -49,7 +49,7 @@ from trackr.config.store import ConfigStore, ConfigurationError
 from trackr.db.models import Article, Image
 from trackr.db.session import create_database_engine, create_session_factory
 from trackr.feeds.collector import CollectionReport, FeedCollector, seed_sources
-from trackr.media.cache import ImageCache, ImageCacheError, make_thumbnail
+from trackr.media.cache import ImageCache, ImageCacheError, image_variant
 from trackr.notes.service import (
     AnnotationError,
     create_highlight,
@@ -394,7 +394,13 @@ async def post_translation(
     )
     try:
         async with lock:
-            translation, created = await service.translate(article_id, value.language)
+            translation, created = await service.translate(
+                article_id,
+                value.language,
+                lambda progress: request.app.state.event_bus.publish(
+                    "translation.progress", progress
+                ),
+            )
     except LookupError as error:
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": str(error)}
@@ -411,7 +417,12 @@ async def post_translation(
 
 
 @app.get("/media/{image_id}", dependencies=[Depends(require_token)])
-def get_media(image_id: int, request: Request, thumbnail: bool = False) -> Response:
+def get_media(
+    image_id: int,
+    request: Request,
+    thumbnail: bool = False,
+    size: Literal["reader"] | None = None,
+) -> Response:
     with request.app.state.session_factory() as session:
         image = session.get(Image, image_id)
         if image is None:
@@ -429,9 +440,14 @@ def get_media(image_id: int, request: Request, thumbnail: bool = False) -> Respo
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": "Image file not found"}
         )
-    if thumbnail:
-        return Response(make_thumbnail(path), media_type="image/jpeg")
-    return FileResponse(path, media_type=media_type)
+    kind = "thumbnail" if thumbnail else size
+    if kind is None:
+        return FileResponse(path, media_type=media_type)
+    variant = image_variant(path, kind)
+    if variant == path:
+        return FileResponse(path, media_type=media_type)
+    variant_type = "image/png" if variant.suffix == ".png" else "image/jpeg"
+    return FileResponse(variant, media_type=variant_type)
 
 
 @app.get("/sources", dependencies=[Depends(require_token)])

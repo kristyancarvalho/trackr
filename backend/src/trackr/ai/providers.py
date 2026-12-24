@@ -34,7 +34,9 @@ MODEL_ENDPOINTS = {
 
 
 class ProviderError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def require_text(value: object) -> str:
@@ -64,6 +66,13 @@ class AIProvider:
         self.api_key = api_key
         self.base_url = base_url
         self.transport = transport
+        self.client: httpx.AsyncClient | None = None
+        self.skip_reasoning = name == "openrouter"
+
+    async def close(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
 
     async def complete(self, system: str, prompt: str) -> str:
         if self.name == "anthropic":
@@ -86,7 +95,19 @@ class AIProvider:
                 {"role": "user", "content": prompt},
             ],
         }
-        response = await self._post(url, payload, {"Authorization": f"Bearer {self.api_key}"})
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        if self.skip_reasoning:
+            try:
+                response = await self._post(
+                    url, {**payload, "reasoning": {"effort": "none"}}, headers
+                )
+            except ProviderError as error:
+                if error.status != 400:
+                    raise
+                self.skip_reasoning = False
+                response = await self._post(url, payload, headers)
+        else:
+            response = await self._post(url, payload, headers)
         try:
             value = response.json()["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError, ValueError) as error:
@@ -128,13 +149,16 @@ class AIProvider:
         self, url: str, payload: dict[str, Any], headers: dict[str, str]
     ) -> httpx.Response:
         request_headers = {"Content-Type": "application/json", **headers}
+        if self.client is None:
+            self.client = httpx.AsyncClient(timeout=90, transport=self.transport)
         try:
-            async with httpx.AsyncClient(timeout=90, transport=self.transport) as client:
-                response = await client.post(url, json=payload, headers=request_headers)
+            response = await self.client.post(url, json=payload, headers=request_headers)
         except httpx.HTTPError as error:
             raise ProviderError("The provider request failed") from error
         if response.is_error:
-            raise ProviderError(f"The provider returned HTTP {response.status_code}")
+            raise ProviderError(
+                f"The provider returned HTTP {response.status_code}", response.status_code
+            )
         return response
 
 
