@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import httpx
 
+from trackr.ai.secrets import KeyStore
 from trackr.config.models import AppConfig
 
 KEY_ENVIRONMENTS = {
@@ -24,6 +25,12 @@ OPENAI_ENDPOINTS = {
 
 
 EMPTY_COMPLETION_MESSAGE = "The provider returned an empty completion"
+
+
+MODEL_ENDPOINTS = {
+    "anthropic": "https://api.anthropic.com/v1/models?limit=1000",
+    "google": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+}
 
 
 class ProviderError(Exception):
@@ -131,6 +138,30 @@ class AIProvider:
         return response
 
 
+def key_environment(config: AppConfig, name: str) -> str | None:
+    provider_config = config.providers.get(name)
+    return provider_config.api_key_env if provider_config else KEY_ENVIRONMENTS.get(name)
+
+
+def base_url_for(config: AppConfig, name: str) -> str | None:
+    provider_config = config.providers.get(name)
+    if provider_config is None or provider_config.base_url is None:
+        return None
+    return str(provider_config.base_url)
+
+
+def resolve_key(config: AppConfig, name: str) -> tuple[str, str | None]:
+    environment = key_environment(config, name)
+    if environment and os.environ.get(environment):
+        return os.environ[environment], "environment"
+    stored = KeyStore().get(name)
+    return (stored, "app") if stored else ("", None)
+
+
+def is_known_provider(config: AppConfig, name: str) -> bool:
+    return name in KEY_ENVIRONMENTS or name in config.providers
+
+
 def create_provider(
     config: AppConfig, transport: httpx.AsyncBaseTransport | None = None
 ) -> AIProvider:
@@ -140,34 +171,59 @@ def create_provider(
         raise ProviderError("Choose an AI provider in configuration")
     if not model:
         raise ProviderError("Choose a model in configuration")
-    provider_config = config.providers.get(name)
-    key_name = provider_config.api_key_env if provider_config else KEY_ENVIRONMENTS.get(name)
-    if not key_name:
-        raise ProviderError("Configure api_key_env for this provider")
-    api_key = os.environ.get(key_name, "")
-    if not api_key:
-        raise ProviderError(f"The environment variable {key_name} is not set")
-    base_url = (
-        str(provider_config.base_url) if provider_config and provider_config.base_url else None
-    )
-    return AIProvider(name, model, api_key, base_url, transport)
+    api_key, source = resolve_key(config, name)
+    if source is None:
+        environment = key_environment(config, name)
+        hint = f" or set {environment}" if environment else ""
+        raise ProviderError(f"Add an API key for {name} in Preferences{hint}")
+    return AIProvider(name, model, api_key, base_url_for(config, name), transport)
+
+
+async def list_models(
+    config: AppConfig, name: str, transport: httpx.AsyncBaseTransport | None = None
+) -> list[str]:
+    api_key, source = resolve_key(config, name)
+    if source is None and name != "openrouter":
+        raise ProviderError("Add an API key before listing models")
+    url = MODEL_ENDPOINTS.get(name)
+    if url is None:
+        endpoint = base_url_for(config, name) or OPENAI_ENDPOINTS.get(name)
+        if endpoint is None:
+            raise ProviderError("An OpenAI-compatible provider requires a base_url")
+        url = endpoint.rstrip("/").removesuffix("/chat/completions") + "/models"
+    headers: dict[str, str] = {}
+    if name == "anthropic":
+        headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    elif name == "google":
+        headers = {"x-goog-api-key": api_key}
+    elif api_key:
+        headers = {"Authorization": f"Bearer {api_key}"}
+    try:
+        async with httpx.AsyncClient(timeout=30, transport=transport) as client:
+            response = await client.get(url, headers=headers)
+        if response.is_error:
+            raise ProviderError(f"The provider returned HTTP {response.status_code}")
+        payload = response.json()
+        items = payload["models" if name == "google" else "data"]
+        names = [str(item["name" if name == "google" else "id"]) for item in items]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+        raise ProviderError("The provider did not return a model list") from error
+    return sorted(value.removeprefix("models/") for value in names)
 
 
 def provider_status(config: AppConfig) -> list[dict[str, object]]:
     names = list(dict.fromkeys([*KEY_ENVIRONMENTS, *config.providers]))
     result = []
     for name in names:
-        provider_config = config.providers.get(name)
-        key_name = provider_config.api_key_env if provider_config else KEY_ENVIRONMENTS.get(name)
+        source = resolve_key(config, name)[1]
         result.append(
             {
                 "name": name,
-                "configured": name in KEY_ENVIRONMENTS or provider_config is not None,
-                "key_present": bool(key_name and os.environ.get(key_name)),
-                "api_key_env": key_name,
-                "base_url": str(provider_config.base_url)
-                if provider_config and provider_config.base_url
-                else None,
+                "configured": is_known_provider(config, name),
+                "key_present": source is not None,
+                "key_source": source,
+                "api_key_env": key_environment(config, name),
+                "base_url": base_url_for(config, name),
             }
         )
     return result
