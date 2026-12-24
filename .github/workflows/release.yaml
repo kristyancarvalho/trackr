@@ -23,3 +23,25 @@ jobs:
           fi
           awk -v version="${GITHUB_REF_NAME#v}" '/^## / { found = ($2 == version); next } found' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md
+
+  aur:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container: archlinux@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git openssh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_HOST_KEY: aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN
+        run: |
+          useradd --create-home builder
+          install -d -m 700 -o builder -g builder /home/builder/.ssh
+          (umask 077; printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/aur)
+          printf '%s\n' "$AUR_HOST_KEY" > /home/builder/.ssh/known_hosts
+          chown -R builder:builder /home/builder/.ssh
+          su builder -c 'HOME=/home/builder GIT_SSH_COMMAND="ssh -i /home/builder/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=/home/builder/.ssh/known_hosts" GIT_AUTHOR_NAME="Kristyan Carvalho" GIT_AUTHOR_EMAIL="60079075+kristyancarvalho@users.noreply.github.com" GIT_COMMITTER_NAME="Kristyan Carvalho" GIT_COMMITTER_EMAIL="60079075+kristyancarvalho@users.noreply.github.com" sh packaging/aur/publish.sh "${GITHUB_REF_NAME#v}"'

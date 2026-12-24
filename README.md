@@ -10,7 +10,8 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 ![Go](https://img.shields.io/badge/ui-Go-555555?labelColor=222222&logo=go&logoColor=white)
 ![GTK](https://img.shields.io/badge/toolkit-GTK4-555555?labelColor=222222&logo=gtk&logoColor=white)
 ![Docker](https://img.shields.io/badge/runs%20on-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/status-in--development-555555?labelColor=222222)
+[![Release](https://img.shields.io/github/v/release/kristyancarvalho/trackr?color=555555&labelColor=222222)](https://github.com/kristyancarvalho/trackr/releases)
+[![AUR](https://img.shields.io/aur/version/trackr?color=555555&labelColor=222222&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/trackr)
 
 </div>
 
@@ -35,7 +36,7 @@ trackr collects news about Linux and open source software, ranks it by relevance
 ![trackr showing the news list and the article reader](docs/assets/screenshot.png)
 
 > [!NOTE]
-> trackr is in development. The initial backend and GTK app are implemented; packaging and release automation are still being completed.
+> trackr is young software. Expect rough edges and report them in the issues.
 
 ## Features
 
@@ -59,7 +60,9 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 The backend and desktop app use Docker, Compose, and `make` for setup and builds. GTK 4 and libadwaita runtime libraries are required on the desktop.
 
-Run `make setup`, `make up`, and `make ui-install`. The health endpoint is at `http://127.0.0.1:8000/health`.
+On Arch Linux, install [`trackr`](https://aur.archlinux.org/packages/trackr) from the AUR, start Docker, run `trackr-server up` and open trackr.
+
+From source, run `make setup`, `make up`, and `make ui-install`. The health endpoint is at `http://127.0.0.1:8000/health`.
 
 Details: [docs/installation.md](docs/installation.md).
 
