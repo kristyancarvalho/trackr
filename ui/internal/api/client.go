@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -26,6 +27,8 @@ const (
 )
 
 type Client struct {
+	mutex    sync.RWMutex
+	changed  chan struct{}
 	baseURL  string
 	token    string
 	http     *http.Client
@@ -300,7 +303,7 @@ func (client *Client) Collect(ctx context.Context) error {
 }
 
 func (client *Client) Media(ctx context.Context, path string) ([]byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.baseURL+path, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.BaseURL()+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +320,9 @@ func (client *Client) Media(ctx context.Context, path string) ([]byte, error) {
 }
 
 func (client *Client) Events(ctx context.Context, output chan<- Event) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.baseURL+"/events", nil)
+	ctx, cancel := client.untilReconfigured(ctx)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.BaseURL()+"/events", nil)
 	if err != nil {
 		return err
 	}
@@ -394,7 +399,7 @@ func providerPath(name, resource string) string {
 }
 
 func (client *Client) authorize(request *http.Request) {
-	request.Header.Set("Authorization", "Bearer "+client.token)
+	request.Header.Set("Authorization", "Bearer "+client.Token())
 }
 
 func do[T any](client *Client, ctx context.Context, method, path string, body any) (T, error) {
@@ -411,7 +416,7 @@ func send[T any](client *Client, transport *http.Client, ctx context.Context, me
 		}
 		requestBody = bytes.NewReader(encoded)
 	}
-	request, err := http.NewRequestWithContext(ctx, method, client.baseURL+path, requestBody)
+	request, err := http.NewRequestWithContext(ctx, method, client.BaseURL()+path, requestBody)
 	if err != nil {
 		return result, err
 	}

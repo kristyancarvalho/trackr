@@ -23,11 +23,21 @@ type preferences struct {
 }
 
 func (view *Window) openPreferences(page string) {
-	if view.client == nil {
-		view.showError(errors.New(view.text("backend_error")))
+	if !view.client.Configured() {
+		view.showServerDialog()
 		return
 	}
-	request(view, view.fetchPreferences, func(data preferences) { view.showPreferences(data, page) })
+	go func() {
+		data, err := view.fetchPreferences(context.Background())
+		onMain(func() {
+			if err != nil {
+				view.showError(err)
+				view.showServerDialog()
+				return
+			}
+			view.showPreferences(data, page)
+		})
+	}()
 }
 
 func (view *Window) fetchPreferences(ctx context.Context) (preferences, error) {
@@ -57,7 +67,7 @@ func (view *Window) showPreferences(data preferences, initial string) {
 	sources.Add(view.sourceGroup(data.sources))
 	tags := view.preferencesPage("tags", "bookmark-new-symbolic")
 	tags.Add(view.tagGroup(dialog, data.tags))
-	for _, page := range []*adw.PreferencesPage{general, ai, sources, tags} {
+	for _, page := range []*adw.PreferencesPage{general, ai, sources, tags, view.serverPage(dialog)} {
 		dialog.Add(page)
 	}
 	if initial == aiPage {

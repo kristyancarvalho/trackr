@@ -29,7 +29,7 @@ func TestLoadReadsUserConfiguration(t *testing.T) {
 func TestLoadExplainsMissingSetup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	_, err := Load()
-	if err == nil || err.Error() != "run make setup to create the desktop configuration" {
+	if err == nil || err.Error() != "the server is not configured" {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
