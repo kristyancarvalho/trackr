@@ -69,6 +69,7 @@ var messages = map[string][2]string{
 	"translation_saved":      {"A saved translation is available", "Há uma tradução salva"},
 	"sidebar_items":          {"Sidebar", "Barra lateral"},
 	"reading_progress":       {"Reading progress", "Progresso de leitura"},
+	"image":                  {"Image", "Imagem"},
 	"tldr":                   {"TL;DR summary", "Resumo (TL;DR)"},
 	"summarizing":            {"Summarizing…", "Resumindo…"},
 	"close_summary":          {"Close summary", "Fechar resumo"},
