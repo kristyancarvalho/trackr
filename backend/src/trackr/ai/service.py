@@ -4,13 +4,11 @@ import asyncio
 import html
 import json
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, time
 from time import monotonic
 
 import httpx
-import nh3
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -21,8 +19,18 @@ from trackr.ai.providers import (
     parse_score,
     strip_fences,
 )
+from trackr.ai.segments import (
+    PROSE,
+    Segment,
+    merge,
+    preview_text,
+    segment_article,
+    segments_html,
+)
+from trackr.articles.service import translation_spans
 from trackr.config.models import AppConfig
 from trackr.db.models import AIUsage, Article, Summary, Translation
+from trackr.feeds.document import plain_text
 from trackr.feeds.parser import translation_text
 
 CHUNK_CHARACTERS = 2000
@@ -63,21 +71,18 @@ class AIService:
                 )
             )
             if cached is not None:
-                return self._serialize(cached), False
+                return self._translation_payload(session, cached), False
             article = session.get(Article, article_id)
             if article is None:
                 raise LookupError("Article not found")
             title = article.title
-            paragraphs = [
-                part.strip() for part in re.split(r"\n+", article.text) if part.strip()
-            ]
-            if not paragraphs and article.text.strip():
-                paragraphs = [article.text.strip()]
+            segments = segment_article(article.html, article.text)
+            paragraphs = [segment.value for segment in segments if segment.kind == PROSE]
         provider = create_provider(self.config, self.transport)
         started = monotonic()
         try:
             translated_title, translated_paragraphs = await self._translate_article(
-                provider, article_id, language, title, paragraphs, on_progress
+                provider, article_id, language, title, segments, on_progress
             )
         finally:
             await provider.close()
@@ -87,8 +92,7 @@ class AIService:
             monotonic() - started,
             sum(len(paragraph) for paragraph in paragraphs),
         )
-        translated_html = "".join(f"<p>{html.escape(part)}</p>" for part in translated_paragraphs)
-        translated_html = nh3.clean(translated_html)
+        translated_html = segments_html(merge(segments, translated_paragraphs))
         with self.session_factory() as session:
             existing = session.scalar(
                 select(Translation).where(
@@ -107,8 +111,8 @@ class AIService:
                 session.add(record)
                 session.commit()
                 session.refresh(record)
-                return self._serialize(record), True
-            return self._serialize(existing), False
+                return self._translation_payload(session, record), True
+            return self._translation_payload(session, existing), False
 
     async def summarize(self, article_id: int, language: str) -> tuple[dict[str, object], bool]:
         with self.session_factory() as session:
@@ -122,7 +126,7 @@ class AIService:
             article = session.get(Article, article_id)
             if article is None:
                 raise LookupError("Article not found")
-            content = f"{article.title}\n\n{article.text or article.summary}"
+            content = f"{article.title}\n\n{plain_text(article.text) or article.summary}"
         provider = create_provider(self.config, self.transport)
         started = monotonic()
         try:
@@ -226,9 +230,10 @@ class AIService:
         article_id: int,
         language: str,
         title: str,
-        paragraphs: list[str],
+        segments: list[Segment],
         on_progress: Progress | None,
     ) -> tuple[str, list[str]]:
+        paragraphs = [segment.value for segment in segments if segment.kind == PROSE]
         chunks = split_chunks(paragraphs)
         output = list(paragraphs)
         limit = asyncio.Semaphore(PARALLEL_REQUESTS)
@@ -261,6 +266,7 @@ class AIService:
                         "total": len(chunks),
                         "start": start,
                         "paragraphs": translated,
+                        "preview": preview_text(merge(segments, output)),
                     }
                 )
 
@@ -276,6 +282,13 @@ class AIService:
             await asyncio.gather(*tasks, return_exceptions=True)
             raise
         return title_task.result(), output
+
+    def _translation_payload(self, session: Session, value: Translation) -> dict[str, object]:
+        payload = self._serialize(value)
+        article = session.get(Article, value.article_id)
+        if article is not None:
+            payload["spans"] = translation_spans(value.html, article)
+        return payload
 
     @staticmethod
     def _serialize(value: Translation) -> dict[str, object]:
