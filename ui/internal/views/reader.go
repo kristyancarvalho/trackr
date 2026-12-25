@@ -149,7 +149,7 @@ func (view *Window) openInBrowser() {
 }
 
 func (view *Window) openArticle(id int) {
-	if view.client == nil {
+	if !view.client.Configured() {
 		return
 	}
 	view.reader.requested = id

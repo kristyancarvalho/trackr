@@ -44,7 +44,7 @@ func (view *Window) listen() {
 	for event := range events {
 		onMain(func() { view.handleEvent(event) })
 	}
-	if err := <-finished; err != nil && ctx.Err() == nil {
+	if err := <-finished; err != nil && ctx.Err() == nil && view.client.Configured() {
 		onMain(func() { view.status.SetText(view.text("reconnecting")) })
 	}
 }

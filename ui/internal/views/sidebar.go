@@ -105,7 +105,7 @@ func (view *Window) markActive(button *gtk.Button) {
 }
 
 func (view *Window) refreshSidebar() {
-	if view.client == nil {
+	if !view.client.Configured() {
 		return
 	}
 	view.refreshSources()

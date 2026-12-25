@@ -28,7 +28,8 @@ def create_backup(database: Path, media: Path, destination: Path) -> Path:
 def main() -> None:
     data = Path(os.environ.get("TRACKR_DATA_DIR", "/data"))
     media = Path(os.environ.get("TRACKR_MEDIA_DIR", "/media"))
-    print(create_backup(data / "trackr.sqlite3", media, Path("/backup")).name)
+    destination = Path(os.environ.get("TRACKR_BACKUP_DIR", "/backup"))
+    print(create_backup(data / "trackr.sqlite3", media, destination).name)
 
 
 if __name__ == "__main__":

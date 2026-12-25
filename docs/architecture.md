@@ -11,7 +11,7 @@ config:
 ---
 flowchart LR
   feeds([RSS and Atom sources]) --> collector
-  subgraph docker [Docker]
+  subgraph docker [Server]
     collector[Collector] --> ranking[Ranking and tags]
     ranking --> db[(SQLite)]
     collector --> media[(Image cache)]

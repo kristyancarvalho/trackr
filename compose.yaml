@@ -13,7 +13,7 @@ services:
       TRACKR_DATA_DIR: /data
       TRACKR_MEDIA_DIR: /media
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${TRACKR_BIND:-127.0.0.1}:8000:8000"
     volumes:
       - trackr-data:/data
       - trackr-media:/media

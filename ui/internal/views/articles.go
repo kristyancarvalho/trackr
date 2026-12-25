@@ -101,7 +101,7 @@ func (view *Window) loadMore() {
 }
 
 func (view *Window) load(appendPage bool) {
-	if view.client == nil {
+	if !view.client.Configured() {
 		return
 	}
 	view.articleList.revision++
