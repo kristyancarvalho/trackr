@@ -26,7 +26,11 @@ A highlight stores its position and the quoted text, separately for the original
 
 ## Images
 
-Images are downloaded by the backend and served locally, so reading an article does not contact the source.
+Images are downloaded by the backend and served locally, so reading an article does not contact the source. The reader places them inside the text, where the page had them.
+
+## Rebuilding article content
+
+Articles keep the content they were collected with. After an upgrade that reads pages better, `trackr-server reprocess` (or `make reprocess` with Docker) downloads each page again and replaces the text, images and code. Articles with highlights or translations are left alone, and so is any article whose page fails or comes back much shorter. It takes a while on a large library and can run while the server is up.
 
 ## Backup
 
