@@ -30,18 +30,29 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     container: archlinux@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36
     steps:
-      - run: pacman -Syu --noconfirm --needed base-devel git openssh
+      - run: pacman -Syu --noconfirm --needed base-devel git openssh github-cli go gobject-introspection gtk4 libadwaita cairo pango gdk-pixbuf2 graphene hicolor-icon-theme
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          useradd --create-home builder
+          version=${GITHUB_REF_NAME#v}
+          if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qx "trackr-$version-x86_64.tar.gz"; then
+            exit 0
+          fi
+          install -d -o builder /tmp/asset
+          su builder -c "HOME=/home/builder sh packaging/aur/asset.sh $version /tmp/asset"
+          gh release upload "$GITHUB_REF_NAME" "/tmp/asset/trackr-$version-x86_64.tar.gz"
+      - env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
           AUR_HOST_KEY: aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN
         run: |
-          useradd --create-home builder
           install -d -m 700 -o builder -g builder /home/builder/.ssh
           (umask 077; printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/aur)
           printf '%s\n' "$AUR_HOST_KEY" > /home/builder/.ssh/known_hosts
