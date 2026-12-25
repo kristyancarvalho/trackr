@@ -34,6 +34,7 @@ class ImageCacheError(Exception):
 
 
 READER_WIDTH = 1440
+MINIMUM_IMAGE = (48, 32)
 VARIANT_QUALITY = 85
 
 
@@ -87,6 +88,8 @@ class ImageCache:
                     continue
                 result = await self.fetcher.get(url, max_bytes)
                 media_type, extension, width, height = self._inspect(result.body)
+                if width < MINIMUM_IMAGE[0] or height < MINIMUM_IMAGE[1]:
+                    continue
                 file_path = self._store(article_id, result.body, extension)
                 image_variant(self.resolve(file_path), "thumbnail")
                 with session_factory() as session:

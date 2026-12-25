@@ -38,6 +38,7 @@ The app also asks for the server under Preferences, Server. When the address poi
 | `stop` | Stop and disable the service |
 | `status`, `logs` | Show the service state or follow its log |
 | `backup` | Write an archive with the database and images |
+| `reprocess` | Rebuild the content of stored articles |
 | `setup` | Only create the configuration |
 | `run` | Run the server in the foreground |
 

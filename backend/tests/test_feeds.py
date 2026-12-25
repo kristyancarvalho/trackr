@@ -74,7 +74,7 @@ class FeedUtilityTests(unittest.TestCase):
 
     def test_image_cache_validates_contents_and_stores_locally(self) -> None:
         image_bytes = io.BytesIO()
-        PillowImage.new("RGB", (2, 2), color="white").save(image_bytes, format="PNG")
+        PillowImage.new("RGB", (64, 48), color="white").save(image_bytes, format="PNG")
         image_payload = image_bytes.getvalue()
 
         async def respond(request: httpx.Request) -> httpx.Response:

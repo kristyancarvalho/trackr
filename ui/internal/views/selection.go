@@ -183,10 +183,10 @@ func (view *Window) currentSelection() (selection, bool) {
 	}
 	buffer := view.reader.body.Buffer()
 	start, end, selected := buffer.SelectionBounds()
-	if !selected || strings.TrimSpace(buffer.Text(start, end, true)) == "" {
+	if !selected || strings.TrimSpace(withoutImageMarks(buffer.Slice(start, end, true))) == "" {
 		return selection{}, false
 	}
-	result := selection{start: start.Offset(), end: end.Offset(), quoted: buffer.Text(start, end, true)}
+	result := selection{start: start.Offset(), end: end.Offset(), quoted: buffer.Slice(start, end, true)}
 	if view.reader.translation != nil {
 		id := view.reader.translation.ID
 		result.translationID = &id
@@ -196,6 +196,6 @@ func (view *Window) currentSelection() (selection, bool) {
 
 func (view *Window) copySelection() {
 	if selected, ok := view.currentSelection(); ok {
-		view.reader.body.Clipboard().SetText(selected.quoted)
+		view.reader.body.Clipboard().SetText(withoutImageMarks(selected.quoted))
 	}
 }

@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	coverHeight    = 320
 	wordsPerMinute = 220
 	emptyPage      = "empty"
 	articlePage    = "article"
@@ -39,6 +38,7 @@ type reader struct {
 	translation *api.Translation
 	requested   int
 	links       []api.Span
+	fitted      []fittedImage
 	pointer     selectionPointer
 }
 
@@ -99,6 +99,7 @@ func (view *Window) buildArticlePage() gtk.Widgetter {
 	position := view.reader.scroller.VAdjustment()
 	position.ConnectValueChanged(view.showProgress)
 	position.ConnectChanged(view.showProgress)
+	view.reader.scroller.HAdjustment().ConnectChanged(func() { onMain(view.fitImages) })
 	return view.reader.scroller
 }
 
@@ -240,6 +241,13 @@ func (view *Window) shownText() (string, string, int) {
 	return view.reader.article.Title, view.reader.article.Text, 0
 }
 
+func (view *Window) shownSpans() []api.Span {
+	if translation := view.reader.translation; translation != nil {
+		return translation.Spans
+	}
+	return view.reader.article.Spans
+}
+
 func (view *Window) renderText(article api.Article) {
 	title, body, _ := view.shownText()
 	view.reader.title.SetText(title)
@@ -247,7 +255,7 @@ func (view *Window) renderText(article api.Article) {
 	if article.Author != "" {
 		parts = append(parts, article.Author)
 	}
-	minutes := max(len(strings.Fields(body))/wordsPerMinute, 1)
+	minutes := max(len(strings.Fields(withoutImageMarks(body)))/wordsPerMinute, 1)
 	parts = append(parts, languageName(article.Language), strings.Replace(view.text("reading_time"), "%d", itoa(minutes), 1))
 	view.reader.metadata.SetText(strings.Join(parts, " · "))
 	view.reader.translate.SetTooltipText(view.text(pick(view.reader.translation != nil, "original", "translate")))
@@ -255,32 +263,28 @@ func (view *Window) renderText(article api.Article) {
 	buffer := view.reader.body.Buffer()
 	buffer.SetText(body)
 	view.reader.links = nil
-	if view.reader.translation == nil {
-		view.applyFormatting(buffer, article.Spans, utf8.RuneCountInString(body))
-	}
+	view.reader.fitted = nil
+	spans := view.shownSpans()
+	view.applyFormatting(buffer, spans, utf8.RuneCountInString(body))
+	view.embedImages(buffer, spans)
 	view.applyHighlights(buffer)
 }
 
 func (view *Window) renderImages(article api.Article) {
 	clearBox(view.reader.cover)
 	clearBox(view.reader.images)
+	placed := placesImages(view.shownSpans())
 	for _, image := range article.Images {
-		target := view.reader.images
+		target, share := view.reader.images, imageShare
 		if image.URL == article.Cover {
-			target = view.reader.cover
+			target, share = view.reader.cover, 1
+		} else if placed {
+			continue
 		}
 		view.loadImage(image.URL+"?size=reader", func(texture *gdk.Texture) {
 			if view.reader.article != nil && view.reader.article.ID == article.ID {
-				addPicture(target, texture)
+				target.Append(view.fittedPicture(texture, share))
 			}
 		})
 	}
-}
-
-func addPicture(target *gtk.Box, texture *gdk.Texture) {
-	picture := gtk.NewPictureForPaintable(texture)
-	picture.SetContentFit(gtk.ContentFitContain)
-	picture.SetCanShrink(true)
-	picture.SetSizeRequest(-1, min(texture.Height(), coverHeight))
-	target.Append(picture)
 }

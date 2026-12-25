@@ -1,10 +1,10 @@
-TARGETS := help setup up down logs check test server-test ui-check ui-test ui-build ui-install backup
+TARGETS := help setup up down logs check test server-test ui-check ui-test ui-build ui-install backup reprocess
 
 .DEFAULT_GOAL := help
 .PHONY: $(TARGETS)
 
 help:
-	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend, server command and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media'
+	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend, server command and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media' '  reprocess   Rebuild the content of stored articles'
 
 setup:
 	@mkdir -p config "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr"
@@ -55,3 +55,6 @@ ui-install: ui-build
 backup:
 	@mkdir -p backups && chmod 770 backups
 	docker compose run --rm --build --volume "$(CURDIR)/backups:/backup" backend python -m trackr.db.backup
+
+reprocess:
+	docker compose run --rm --build backend python -m trackr.articles.reprocess
