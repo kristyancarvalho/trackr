@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 - 2026-12-25
+
+- Split the AUR packages into `trackr`, the app, and `trackr-server`, the server.
+- Add `trackr-bin`, the app prebuilt for x86_64.
+- `trackr-server` runs natively as a systemd user service, without Docker.
+- Choose a local or remote server in Preferences; the app starts a stopped local server.
+- Docker is now only for self-hosting, with `TRACKR_BIND` to accept other computers.
+- Fix the 0.1.3 package, which was installed without the default source catalog.
+- Fix the menu icon of source installs when `~/.local/bin` is not in the desktop's PATH.
+
 ## 0.1.3 - 2026-12-24
 
 - Add the `trackr` package for the Arch User Repository, with the `trackr-server` command to run the backend.

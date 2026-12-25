@@ -20,7 +20,7 @@ func Load() (Settings, error) {
 	}
 	file, err := os.Open(filepath.Join(base, "ui.env"))
 	if err != nil {
-		return Settings{}, errors.New("run make setup to create the desktop configuration")
+		return Settings{}, errors.New("the server is not configured")
 	}
 	defer file.Close()
 	values := map[string]string{}

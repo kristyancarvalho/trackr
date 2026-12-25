@@ -1,6 +1,6 @@
 # Configuration
 
-`make setup` creates the local configuration and credentials without replacing existing files.
+`trackr-server setup` and, for Docker, `make setup` create the configuration and credentials without replacing existing files. With the `trackr-server` package the files live in `~/.config/trackr/`, and `server.env` takes the place of `.env`.
 
 ## Files
 

@@ -9,7 +9,7 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 ![Python](https://img.shields.io/badge/backend-Python-555555?labelColor=222222&logo=python&logoColor=white)
 ![Go](https://img.shields.io/badge/ui-Go-555555?labelColor=222222&logo=go&logoColor=white)
 ![GTK](https://img.shields.io/badge/toolkit-GTK4-555555?labelColor=222222&logo=gtk&logoColor=white)
-![Docker](https://img.shields.io/badge/runs%20on-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
+![Docker](https://img.shields.io/badge/self--host-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/kristyancarvalho/trackr?color=555555&labelColor=222222)](https://github.com/kristyancarvalho/trackr/releases)
 [![AUR](https://img.shields.io/aur/version/trackr?color=555555&labelColor=222222&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/trackr)
 
@@ -40,7 +40,8 @@ trackr collects news about Linux and open source software, ranks it by relevance
 
 ## Features
 
-- The backend runs in Docker and exposes a health endpoint
+- The server runs natively on your computer, or self-hosted with Docker
+- The app connects to a local or a remote server
 - A broad default catalog of sources in several languages, plus your own feeds
 - Relevance ranking by rules, optionally refined by AI
 - Tracking tags that follow the topics you care about
@@ -52,23 +53,31 @@ trackr collects news about Linux and open source software, ranks it by relevance
 
 ## Architecture
 
-A Python backend runs in Docker and collects, ranks and stores articles. A GTK4 app written in Go runs natively on your desktop and talks to it over HTTP. Both live in this repository.
+A Python server collects, ranks and stores articles. A GTK4 app written in Go runs on your desktop and talks to it over HTTP. Both live in this repository.
 
 Details: [docs/architecture.md](docs/architecture.md).
 
 ## Getting started
 
-The backend and desktop app use Docker, Compose, and `make` for setup and builds. GTK 4 and libadwaita runtime libraries are required on the desktop.
+On Arch Linux, install the app and the server from the AUR with a helper:
 
-On Arch Linux, install [`trackr`](https://aur.archlinux.org/packages/trackr) from the AUR, start Docker, run `trackr-server up` and open trackr.
+```bash
+paru -S trackr-bin trackr-server
+trackr-server start
+trackr
+```
 
-From source, run `make setup`, `make up`, and `make ui-install`. The health endpoint is at `http://127.0.0.1:8000/health`.
+With yay, use `yay -S trackr-bin trackr-server`. `trackr-bin` installs the prebuilt app in seconds; install `trackr` instead to compile it yourself, which takes several minutes.
+
+To connect to a server running elsewhere, install only the app with `paru -S trackr-bin` and enter its address and token.
+
+To self-host the server with Docker, follow [docs/self-hosting.md](docs/self-hosting.md).
 
 Details: [docs/installation.md](docs/installation.md).
 
 ## Configuration
 
-Behavior is described in `trackr.toml`. API keys are kept apart, in `.env`.
+Behavior is described in `trackr.toml`. API keys are kept apart from it.
 
 Details: [docs/configuration.md](docs/configuration.md).
 

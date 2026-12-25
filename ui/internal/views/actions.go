@@ -68,7 +68,7 @@ func (view *Window) deleteAnnotation(remove func(context.Context) error) {
 }
 
 func (view *Window) collect() {
-	if view.client == nil {
+	if !view.client.Configured() {
 		view.showError(errors.New(view.text("backend_error")))
 		return
 	}

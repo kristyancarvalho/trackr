@@ -1,0 +1,10 @@
+[Unit]
+Description=trackr server
+
+[Service]
+ExecStart=/usr/bin/trackr-server run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

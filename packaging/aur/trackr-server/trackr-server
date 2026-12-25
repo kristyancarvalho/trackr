@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+
+root=${TRACKR_SERVER_ROOT:-/usr/lib/trackr-server}
+share=${TRACKR_SERVER_SHARE:-/usr/share/trackr-server}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/trackr
+data=${XDG_DATA_HOME:-$HOME/.local/share}/trackr
+
+local_token() {
+  test -f "$config/ui.env" || return 0
+  grep -qE '^TRACKR_API_URL=http://(127\.0\.0\.1|localhost)(:[0-9]+)?/?$' "$config/ui.env" || return 0
+  sed -n 's/^TRACKR_TOKEN=//p' "$config/ui.env"
+}
+
+setup() {
+  umask 077
+  mkdir -p "$config" "$data/data" "$data/media" "$data/backups"
+  if ! test -f "$config/server.env"; then
+    token=$(local_token)
+    test -n "$token" || token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+    printf 'TRACKR_TOKEN=%s\nTRACKR_HOST=127.0.0.1\nTRACKR_PORT=8000\n' "$token" >"$config/server.env"
+  fi
+  test -f "$config/trackr.toml" || cp "$share/trackr.example.toml" "$config/trackr.toml"
+  if ! test -f "$config/ui.env"; then
+    printf 'TRACKR_API_URL=http://127.0.0.1:%s\nTRACKR_TOKEN=%s\n' "$(setting TRACKR_PORT 8000)" "$(setting TRACKR_TOKEN '')" >"$config/ui.env"
+  fi
+}
+
+setting() {
+  value=$(sed -n "s/^$1=//p" "$config/server.env" | tail -n 1)
+  printf '%s' "${value:-$2}"
+}
+
+load_environment() {
+  while IFS='=' read -r name value || test -n "$name"; do
+    case $name in
+      *[!A-Za-z0-9_]* | '' | [0-9]*) ;;
+      *) export "$name=$value" ;;
+    esac
+  done <"$config/server.env"
+  export TRACKR_CONFIG_PATH="$config/trackr.toml"
+  export TRACKR_DATA_DIR="$data/data"
+  export TRACKR_MEDIA_DIR="$data/media"
+  export TRACKR_BACKUP_DIR="$data/backups"
+  export TRACKR_DEFAULT_SOURCES_PATH="$share/default-sources.toml"
+  export TRACKR_ALEMBIC_CONFIG="$root/alembic.ini"
+  export PYTHONPATH="$root/src:$root/lib"
+}
+
+case ${1:-} in
+  setup)
+    setup
+    printf '%s\n' "Configuration is ready in $config."
+    ;;
+  run)
+    setup
+    load_environment
+    cd "$root"
+    exec python -m uvicorn trackr.api.app:app --host "${TRACKR_HOST:-127.0.0.1}" --port "${TRACKR_PORT:-8000}"
+    ;;
+  start)
+    setup
+    systemctl --user daemon-reload
+    systemctl --user enable --now trackr-server.service
+    ;;
+  stop) systemctl --user disable --now trackr-server.service ;;
+  status) systemctl --user status trackr-server.service ;;
+  logs) journalctl --user --unit trackr-server.service --follow ;;
+  backup)
+    setup
+    load_environment
+    cd "$root"
+    python -m trackr.db.backup
+    ;;
+  *)
+    printf '%s\n' 'usage: trackr-server setup|start|stop|status|logs|backup|run' >&2
+    exit 2
+    ;;
+esac

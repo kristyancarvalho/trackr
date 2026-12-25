@@ -58,9 +58,10 @@ func NewWindow(application *adw.Application, settings config.Settings, loadError
 		look:          newLook(),
 		thumbnails:    newThumbnails(),
 	}
-	if loadError == nil {
-		view.client = api.New(settings.APIURL, settings.Token)
+	if loadError != nil {
+		settings = config.Settings{}
 	}
+	view.client = api.New(settings.APIURL, settings.Token)
 	view.build()
 	view.addActions()
 	view.start()
@@ -72,14 +73,8 @@ func (view *Window) Present() {
 }
 
 func (view *Window) start() {
-	if view.client == nil {
-		view.status.SetText(view.text("backend_error"))
-		return
-	}
-	view.refreshSettings()
-	view.refreshSidebar()
-	view.reload()
 	view.watchEvents()
+	view.connect()
 }
 
 func (view *Window) build() {
