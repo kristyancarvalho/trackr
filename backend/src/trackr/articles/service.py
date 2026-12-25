@@ -4,16 +4,19 @@ import re
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import ColumnElement, column, func, literal, select, table, text, tuple_
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from trackr.articles.filters import ArticleFilters
 from trackr.db.models import Article, ArticleTag, Highlight, Note, Tag
-from trackr.feeds.document import render_document
+from trackr.feeds.document import Document, Span, render_document
+from trackr.feeds.highlight import highlight
 from trackr.feeds.parser import translation_text
 
 COVER_MINIMUM = (300, 150)
+SIZE_SUFFIX = re.compile(r"(?:-\d+x\d+|-scaled)?\.[A-Za-z0-9]+$")
 ARTICLE_DATE = func.coalesce(Article.published_at, Article.collected_at)
 
 
@@ -130,7 +133,44 @@ def formatting_spans(article: Article) -> list[dict[str, Any]]:
     document = render_document(article.html, article.canonical_url)
     if document.text != article.text:
         return []
-    return [asdict(span) for span in document.spans]
+    return content_spans(document, article)
+
+
+def content_spans(document: Document, article: Article) -> list[dict[str, Any]]:
+    stored = {image.original_url: image.id for image in article.images}
+    cover = cover_url(article)
+    cover_names = {
+        picture_name(image.original_url)
+        for image in article.images
+        if f"/media/{image.id}" == cover
+    }
+    spans: list[dict[str, Any]] = []
+    for span in document.spans:
+        value = asdict(span)
+        if span.kind == "image":
+            identifier = stored.get(span.href or "")
+            repeated = f"/media/{identifier}" == cover or picture_name(span.href) in cover_names
+            value["href"] = "" if identifier is None or repeated else f"/media/{identifier}"
+        spans.append(value)
+        if span.kind == "pre":
+            code = document.text[span.start : span.end]
+            spans.extend(
+                asdict(Span(span.start + start, span.start + end, kind))
+                for start, end, kind in highlight(code, span.language)
+            )
+    return spans
+
+
+def translation_spans(markup: str, article: Article) -> list[dict[str, Any]]:
+    document = render_document(markup)
+    if document.text != translation_text(markup):
+        return []
+    return content_spans(document, article)
+
+
+def picture_name(address: str | None) -> str:
+    name = urlsplit(address or "").path.rsplit("/", 1)[-1]
+    return SIZE_SUFFIX.sub("", name)
 
 
 def serialize_article(article: Article, include_content: bool) -> dict[str, Any]:
@@ -184,6 +224,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
                 "title": translation.title,
                 "html": translation.html,
                 "text": translation_text(translation.html),
+                "spans": translation_spans(translation.html, article),
                 "created_at": translation.created_at,
             }
             for translation in article.translations
