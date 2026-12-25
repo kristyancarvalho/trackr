@@ -1,10 +1,10 @@
-TARGETS := help setup up down logs check test ui-check ui-test ui-build ui-install backup
+TARGETS := help setup up down logs check test server-test ui-check ui-test ui-build ui-install backup
 
 .DEFAULT_GOAL := help
 .PHONY: $(TARGETS)
 
 help:
-	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media'
+	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend, server command and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media'
 
 setup:
 	@mkdir -p config "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr"
@@ -28,9 +28,12 @@ logs:
 check: ui-check
 	docker compose run --build --rm backend sh -c 'ruff check src tests && mypy --strict src tests'
 
-test:
+test: server-test
 	docker compose run --build --rm backend python -m unittest discover -s /app/tests
 	$(MAKE) ui-test
+
+server-test:
+	sh packaging/aur/trackr-server/test.sh
 
 ui-check:
 	docker build --target build -f ui/Dockerfile -t trackr-ui-check ./ui
@@ -45,8 +48,9 @@ ui-build:
 ui-install: ui-build
 	@install -D -m 755 build/trackr "$${HOME}/.local/bin/trackr"
 	@install -D -m 644 ui/data/io.github.kristyancarvalho.trackr.desktop "$${HOME}/.local/share/applications/io.github.kristyancarvalho.trackr.desktop"
+	@sed -i "s|^Exec=.*|Exec=$${HOME}/.local/bin/trackr|" "$${HOME}/.local/share/applications/io.github.kristyancarvalho.trackr.desktop"
 	@install -D -m 644 ui/data/io.github.kristyancarvalho.trackr.svg "$${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.kristyancarvalho.trackr.svg"
-	@printf '%s\n' 'Installed trackr for the current user.'
+	@printf '%s\n' 'Installed trackr for the current user.' 'If the icon is missing, restart your desktop shell or log in again.'
 
 backup:
 	@mkdir -p backups && chmod 770 backups
