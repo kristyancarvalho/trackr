@@ -23,6 +23,7 @@ class FetchResult:
     etag: str | None
     last_modified: str | None
     not_modified: bool = False
+    url: str = ""
 
 
 class FetchError(Exception):
@@ -92,6 +93,7 @@ def keep_validators(
         etag=outcome.etag or etag,
         last_modified=outcome.last_modified or last_modified,
         not_modified=outcome.not_modified,
+        url=outcome.url,
     )
 
 
@@ -128,7 +130,8 @@ async def read_response(url: str, response: httpx.Response, max_bytes: int) -> F
         return urljoin(url, str(location))
     if not response.is_success:
         raise FetchError(f"server returned HTTP {response.status_code}")
-    return FetchResult(await read_limited(response, max_bytes), etag, last_modified)
+    body = await read_limited(response, max_bytes)
+    return FetchResult(body, etag, last_modified, url=url)
 
 
 async def read_limited(response: httpx.Response, max_bytes: int) -> bytes:

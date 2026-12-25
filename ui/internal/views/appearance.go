@@ -30,6 +30,7 @@ button.nav-active, button.nav-active:hover { background: alpha(@window_fg_color,
 .help-button { min-width: 20px; min-height: 20px; }
 .help-button > button { min-width: 20px; min-height: 20px; padding: 0; font-weight: bold; opacity: 0.65; }
 .thumbnail { border-radius: 8px; }
+.article-image { padding: 0; min-height: 0; min-width: 0; background: none; border: none; border-radius: 8px; }
 .quote { border-left: 3px solid alpha(@window_fg_color, 0.45); padding-left: 10px; font-style: italic; }
 `
 
@@ -86,6 +87,7 @@ func (view *Window) styleReader() {
 func (view *Window) changeLook(change func(*config.Reading)) {
 	change(&view.look.settings)
 	view.styleReader()
+	view.renderSelected()
 	if err := config.SaveReading(view.look.settings); err != nil {
 		view.showError(err)
 	}

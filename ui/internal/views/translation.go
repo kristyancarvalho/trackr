@@ -151,6 +151,13 @@ func (view *Window) handleProgress(data []byte) {
 	if partial == nil || article == nil || article.ID != progress.ArticleID {
 		return
 	}
+	partial.completed, partial.total = max(partial.completed, progress.Completed), progress.Total
+	if progress.Preview != "" {
+		partial.paragraphs = []string{progress.Preview}
+		view.showTranslationState()
+		view.showPartialText()
+		return
+	}
 	if partial.paragraphs == nil {
 		partial.paragraphs = paragraphs(article.Text)
 	}
@@ -158,7 +165,6 @@ func (view *Window) handleProgress(data []byte) {
 		return
 	}
 	copy(partial.paragraphs[progress.Start:], progress.Paragraphs)
-	partial.completed, partial.total = max(partial.completed, progress.Completed), progress.Total
 	view.showTranslationState()
 	view.showPartialText()
 }

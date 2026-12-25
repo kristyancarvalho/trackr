@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -13,6 +14,9 @@ import nh3
 from langdetect import DetectorFactory, detect
 from langdetect.lang_detect_exception import LangDetectException
 
+from trackr.feeds.content import normalize_content
+from trackr.feeds.document import render_document
+
 ALLOWED_TAGS = {
     "a",
     "b",
@@ -21,7 +25,10 @@ ALLOWED_TAGS = {
     "code",
     "div",
     "i",
+    "img",
     "em",
+    "figcaption",
+    "figure",
     "h1",
     "h2",
     "h3",
@@ -34,7 +41,7 @@ ALLOWED_TAGS = {
     "strong",
     "ul",
 }
-ALLOWED_ATTRIBUTES = {"a": {"href", "title"}}
+ALLOWED_ATTRIBUTES = {"a": {"href", "title"}, "code": {"class"}, "img": {"src", "alt"}}
 DISALLOWED_XML_DECLARATIONS = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 PARAGRAPH_PATTERN = re.compile(r"<p>(.*?)</p>", re.DOTALL)
 DetectorFactory.seed = 0
@@ -96,7 +103,7 @@ def parse_entry(entry: Any, feed_url: str) -> FeedItem | None:
         url=urljoin(feed_url, link),
         author=sanitize_text(str(author)) if author else None,
         summary=sanitize_text(str(entry.get("summary", ""))),
-        html=sanitize_html(raw_html),
+        html=sanitize_html(raw_html, urljoin(feed_url, link)),
         published_at=parse_published(
             entry.get("published_parsed") or entry.get("updated_parsed")
         ),
@@ -130,11 +137,20 @@ def page_image_urls(page_html: str, page_url: str) -> tuple[str, ...]:
     return tuple(urljoin(page_url, value) for value in parser.social_urls[:1])
 
 
-def sanitize_html(value: str) -> str:
+def code_class_only(tag: str, attribute: str, value: str) -> str | None:
+    if tag == "code" and attribute == "class" and not value.startswith("language-"):
+        return None
+    return value
+
+
+def sanitize_html(
+    value: str, base_url: str = "", languages: Mapping[str, str] | None = None
+) -> str:
     return nh3.clean(
-        value,
+        normalize_content(value, base_url, languages),
         tags=ALLOWED_TAGS,
         attributes=ALLOWED_ATTRIBUTES,
+        attribute_filter=code_class_only,
         url_schemes={"http", "https", "mailto"},
         strip_comments=True,
     )
@@ -145,6 +161,8 @@ def sanitize_text(value: str) -> str:
 
 
 def translation_text(value: str) -> str:
+    if "<img" in value or "<pre" in value:
+        return render_document(value).text
     paragraphs = [html.unescape(part) for part in PARAGRAPH_PATTERN.findall(value)]
     return "\n\n".join(paragraphs) if paragraphs else sanitize_text(value)
 

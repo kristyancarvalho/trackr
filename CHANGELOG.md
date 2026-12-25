@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 - 2026-12-25
+
+- Show article images inside the text, in the order the page has them, at a moderate size. Click one to see it large.
+- Keep code blocks intact and keep inline commands inside their sentence.
+- Highlight code by language, with colors for every reading theme.
+- Leave images and code out of what is sent for translation, and keep them in the translated article.
+- Add `trackr-server reprocess` and `make reprocess` to rebuild stored articles. Articles with highlights or translations are not changed.
+- Update the app and the server together: an older app shows a placeholder where each image goes.
+
 ## 0.2.0 - 2026-12-25
 
 - Split the AUR packages into `trackr`, the app, and `trackr-server`, the server.

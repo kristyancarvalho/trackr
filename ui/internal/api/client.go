@@ -109,6 +109,7 @@ type Translation struct {
 	Title    string `json:"title"`
 	HTML     string `json:"html"`
 	Text     string `json:"text"`
+	Spans    []Span `json:"spans"`
 }
 
 type TranslationProgress struct {
@@ -118,6 +119,7 @@ type TranslationProgress struct {
 	Total      int      `json:"total"`
 	Start      int      `json:"start"`
 	Paragraphs []string `json:"paragraphs"`
+	Preview    string   `json:"preview"`
 }
 
 type Summary struct {

@@ -19,7 +19,8 @@ from trackr.config.models import AppConfig, SourceConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import Article, PurgedUrl, Source
 from trackr.feeds.canonical import canonicalize_url, url_hash
-from trackr.feeds.document import render_document
+from trackr.feeds.content import code_languages
+from trackr.feeds.document import Document, plain_text, render_document
 from trackr.feeds.fetch import FetchError, FetchResult, SafeFetcher
 from trackr.feeds.parser import (
     FeedItem,
@@ -32,7 +33,7 @@ from trackr.media.cache import ImageCache
 
 logger = logging.getLogger("trackr.feeds")
 FULL_TEXT_THRESHOLD = 1500
-MAX_IMAGES_PER_ARTICLE = 12
+MAX_IMAGES_PER_ARTICLE = 20
 MINIMUM_SUMMARY_WORDS = 8
 SUMMARY_MATCH_RATIO = 0.3
 SUMMARY_WORD_PATTERN = re.compile(r"\w{5,}")
@@ -229,7 +230,7 @@ class FeedCollector:
             url_hash=url_hash(canonical),
             title=item.title,
             author=item.author,
-            language=detect_language(f"{item.title} {content.text}", snapshot.language),
+            language=detect_language(f"{item.title} {plain_text(content.text)}", snapshot.language),
             summary=item.summary,
             html=content.html,
             text=content.text,
@@ -248,28 +249,38 @@ class FeedCollector:
         return True
 
     async def _content(self, item: FeedItem, config: AppConfig) -> ItemContent:
-        sanitized = sanitize_html(item.html)
-        text = render_document(sanitized).text or item.summary
+        sanitized = sanitize_html(item.html, item.url)
+        document = render_document(sanitized, item.url)
+        text = document.text if document.plain else item.summary
         image_urls = item.image_urls
-        short = len(text) < FULL_TEXT_THRESHOLD
-        page = await self._page(item.url, config) if short or not image_urls else ""
+        short = len(plain_text(text)) < FULL_TEXT_THRESHOLD
+        page, address = "", item.url
+        if short or not image_urls:
+            page, address = await self.fetch_page(item.url, config)
         if short:
-            extracted = sanitize_html(await asyncio.to_thread(extract_page, page))
-            page_text = render_document(extracted).text
-            if len(page_text) > len(text) and matches_summary(page_text, item.summary):
-                sanitized, text = extracted, page_text
-        image_urls = tuple(dict.fromkeys([*page_image_urls(page, item.url), *image_urls]))
-        if not render_document(sanitized).text and text:
+            extracted = await asyncio.to_thread(extract_content, page, address)
+            found = render_document(extracted, address)
+            if len(found.plain) > len(plain_text(text)) and matches_summary(
+                found.plain, item.summary
+            ):
+                sanitized, document, text = extracted, found, found.text
+        if not document.plain and text:
             sanitized = f"<p>{html.escape(text)}</p>"
-            text = render_document(sanitized).text
+            document = render_document(sanitized)
+            text = document.text
+        image_urls = tuple(
+            dict.fromkeys(
+                [*page_image_urls(page, address), *inline_images(document), *image_urls]
+            )
+        )
         return ItemContent(sanitized, text, image_urls)
 
-    async def _page(self, url: str, config: AppConfig) -> str:
+    async def fetch_page(self, url: str, config: AppConfig) -> tuple[str, str]:
         try:
             page = await self._fetch(url, config.collection.max_response_bytes)
         except FetchError:
-            return ""
-        return decode_page(page.body)
+            return "", url
+        return decode_page(page.body), page.url or url
 
     def _is_known(self, canonical: str) -> bool:
         with self.session_factory() as session:
@@ -338,14 +349,24 @@ def decode_page(body: bytes) -> str:
     return str(decode_file(body))
 
 
-def extract_page(page: str) -> str:
+def extract_page(page: str, url: str = "") -> str:
     if not page:
         return ""
     extracted = trafilatura.extract(
         page,
+        url=url or None,
         output_format="html",
         include_comments=False,
         include_formatting=True,
+        include_images=True,
         include_links=True,
     )
     return extracted or ""
+
+
+def extract_content(page: str, url: str) -> str:
+    return sanitize_html(extract_page(page, url), url, code_languages(page))
+
+
+def inline_images(document: Document) -> list[str]:
+    return [span.href for span in document.spans if span.kind == "image" and span.href]
