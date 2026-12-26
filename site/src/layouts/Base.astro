@@ -50,5 +50,8 @@ const address = (target: Locale) => new URL(localePath(target, path), Astro.site
       <slot />
     </main>
     <Footer locale={locale} />
+    <script>
+      import "../scripts/motion";
+    </script>
   </body>
 </html>

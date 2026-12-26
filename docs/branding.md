@@ -46,9 +46,9 @@ The site is named "night reader": the app's dark layered panels, read at night.
 | `--night` | `#141416` | Page background |
 | `--surface`, `--raised` | `#1C1C1F`, `#252529` | Cards and selected items |
 | `--ink`, `--ink-soft`, `--ink-muted` | `#F4F4F5`, `#C9C9CD`, `#9B9BA3` | Text |
-| `--ember` | `#E4733A` | The dot, highlighted phrases, primary buttons |
+| `--ember` | `#E4733A` | The logo period, highlighted phrases, primary buttons |
 
-On the site, ember goes beyond the period: it marks sections and new items, the way the app marks unread news.
+On the site, ember is kept for what deserves attention: the headline phrase, primary actions and the newest release. Sections are not marked with dots.
 
 | Font | Use |
 |---|---|
