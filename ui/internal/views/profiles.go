@@ -128,6 +128,8 @@ func (view *Window) closeReader() {
 	view.reader.translation = nil
 	view.closeComposer()
 	view.renderSelected()
+	view.renderMarks(api.Article{})
+	setActive(view.reader.translate, false)
 	clearBox(view.panel.cards)
 }
 
