@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 - 2026-12-26
+
+- Fix `trackr-server backup` failing with "disk I/O error" when `/tmp` is nearly full: the backup is now built inside the backups directory.
+- New screenshots on the site and in the README.
+
 ## 0.5.0 - 2026-12-26
 
 - The server uses much less memory. Features, sources, images and retention are unchanged.
