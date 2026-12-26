@@ -21,6 +21,7 @@ const (
 
 type profileState struct {
 	items     []api.Profile
+	names     []string
 	active    string
 	selector  *gtk.DropDown
 	switching bool
@@ -65,8 +66,12 @@ func (view *Window) showProfiles(profiles []api.Profile) {
 		names[index] = profile.Name
 	}
 	view.profiles.switching = true
-	view.profiles.selector.SetModel(gtk.NewStringList(names))
-	if index := view.profileIndex(view.profiles.active); index >= 0 {
+	if !slices.Equal(view.profiles.names, names) {
+		view.profiles.names = names
+		view.profiles.selector.SetModel(gtk.NewStringList(names))
+	}
+	index := view.profileIndex(view.profiles.active)
+	if index >= 0 && uint(index) != view.profiles.selector.Selected() {
 		view.profiles.selector.SetSelected(uint(index))
 	}
 	view.profiles.switching = false
