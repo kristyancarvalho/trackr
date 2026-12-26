@@ -18,7 +18,7 @@ notifications = true
 background = false
 
 [[profiles]]
-id = "linux"
-name = "Linux"
+id = "technology"
+name = "Technology"
 catalog = true
 

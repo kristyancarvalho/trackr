@@ -96,7 +96,7 @@ class ConfigStore:
                 config = AppConfig.model_validate(upgraded)
             except (OSError, tomllib.TOMLDecodeError, ValidationError, ValueError) as error:
                 raise ConfigurationError(str(error)) from error
-            if "profiles" not in document:
+            if upgraded != document:
                 self._persist_upgrade(config)
             self._current = config
             self._seen = self._modified()

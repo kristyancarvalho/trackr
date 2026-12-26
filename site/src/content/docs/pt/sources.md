@@ -4,7 +4,7 @@ description: Escolha o que o trackr acompanha.
 order: 3
 ---
 
-Um **perfil** é um assunto que você acompanha, com suas próprias fontes e etiquetas. O trackr começa com o perfil Linux, que segue um catálogo de 67 feeds em 12 idiomas. Crie outros perfis no topo da barra lateral; o de Linux pode ser apagado quando houver outro.
+Um **perfil** é um assunto que você acompanha, com suas próprias fontes e etiquetas. O trackr começa com o perfil Tecnologia, que segue um catálogo de 67 feeds em 12 idiomas. Crie outros perfis no topo da barra lateral; ele pode ser apagado quando houver outro.
 
 ## Adicionar um feed
 
