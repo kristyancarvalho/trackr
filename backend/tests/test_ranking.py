@@ -5,8 +5,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from trackr.config.models import AppConfig, TagConfig
-from trackr.db.models import Article, Base, Source
+from trackr.config.models import AppConfig, ProfileConfig, TagConfig
+from trackr.db.models import Article, Base, ProfileSource, Source
 from trackr.ranking.scorer import calculate_score, rank_articles
 
 
@@ -39,6 +39,10 @@ class RankingTests(unittest.TestCase):
             session.add_all([first_source, second_source, third_source])
             session.flush()
             session.add_all(
+                ProfileSource(profile="linux", source_id=source.id)
+                for source in (first_source, second_source, third_source)
+            )
+            session.add_all(
                 [
                     Article(
                         source_id=first_source.id,
@@ -70,7 +74,8 @@ class RankingTests(unittest.TestCase):
                 ]
             )
             session.commit()
-        config = AppConfig(tags=[TagConfig(name="kernel", keywords=["linux kernel"])])
+        tags = [TagConfig(name="kernel", keywords=["linux kernel"])]
+        config = AppConfig(profiles=[ProfileConfig(id="linux", name="Linux", tags=tags)])
         self.assertEqual(rank_articles(factory, config, now), 3)
         with factory() as session:
             article = session.scalar(select(Article).where(Article.source_id == 3))

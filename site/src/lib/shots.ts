@@ -2,6 +2,7 @@ import type { ImageMetadata } from "astro";
 import code from "../assets/shots/code.png";
 import notes from "../assets/shots/notes.png";
 import preferences from "../assets/shots/preferences.png";
+import profiles from "../assets/shots/profiles.png";
 import reader from "../assets/shots/reader.png";
 import server from "../assets/shots/server.png";
 import summary from "../assets/shots/summary.png";
@@ -19,6 +20,13 @@ export const shots: Shot[] = [
     caption: {
       en: "Sources, article list and reader, with images where the page had them.",
       pt: "Fontes, lista de artigos e leitor, com as imagens onde a página as colocou.",
+    },
+  },
+  {
+    image: profiles,
+    caption: {
+      en: "One profile for each subject, with its own sources and tags.",
+      pt: "Um perfil para cada assunto, com suas próprias fontes e etiquetas.",
     },
   },
   {

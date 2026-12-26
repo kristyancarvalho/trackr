@@ -36,6 +36,8 @@ from trackr.api.schemas import (
     HighlightPatch,
     NoteCreate,
     NotePatch,
+    OpmlImport,
+    ProfileName,
     SourceCreate,
     SourcePatch,
     TagCreate,
@@ -60,6 +62,9 @@ from trackr.notes.service import (
     update_highlight,
     update_note,
 )
+from trackr.profiles.config import UnknownProfileError
+from trackr.profiles.opml import OpmlError
+from trackr.profiles.service import LastProfileError, ProfileService
 from trackr.ranking.scorer import rank_articles
 from trackr.sources.service import SourceService
 from trackr.tags.service import create_tag, delete_tag, list_tags, update_tag
@@ -97,6 +102,7 @@ async def collect_and_rank(
     event_bus: EventBus,
 ) -> tuple[CollectionReport, int]:
     newest = await asyncio.to_thread(newest_article_id, session_factory)
+    await asyncio.to_thread(seed_sources, session_factory, manager)
     report = await collector.collect_all()
     ranked_articles = await asyncio.to_thread(rank_articles, session_factory, manager.current())
     new_articles, titles = await asyncio.to_thread(
@@ -163,6 +169,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.image_cache = image_cache
     application.state.source_service = SourceService(session_factory, manager, image_cache)
     application.state.purge_service = purge_service
+    application.state.profile_service = ProfileService(session_factory, manager)
     application.state.scheduler = scheduler
     application.state.event_bus = event_bus
     application.state.rerank_lock = rerank_lock
@@ -229,6 +236,97 @@ async def handle_unexpected_error(request: Request, error: Exception) -> JSONRes
         status_code=500,
         content={"error": {"code": "internal_error", "message": "An unexpected error occurred"}},
     )
+
+
+@app.exception_handler(UnknownProfileError)
+async def handle_unknown_profile(request: Request, error: UnknownProfileError) -> JSONResponse:
+    return JSONResponse(
+        status_code=404, content={"error": {"code": "not_found", "message": "Profile not found"}}
+    )
+
+
+def rank_current(request: Request) -> None:
+    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+
+
+@app.get("/profiles", dependencies=[Depends(require_token)])
+def get_profiles(request: Request) -> dict[str, Any]:
+    return {"data": request.app.state.profile_service.list()}
+
+
+@app.post("/profiles", dependencies=[Depends(require_token)], status_code=201)
+def post_profile(value: ProfileName, request: Request) -> dict[str, Any]:
+    try:
+        profile = request.app.state.profile_service.create(value.name)
+    except (ConfigurationError, ValidationError) as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_profile", "message": str(error)}
+        ) from error
+    return {"data": profile}
+
+
+@app.patch("/profiles/{profile_id}", dependencies=[Depends(require_token)])
+def patch_profile(profile_id: str, value: ProfileName, request: Request) -> dict[str, Any]:
+    try:
+        profile = request.app.state.profile_service.rename(profile_id, value.name)
+    except UnknownProfileError:
+        raise
+    except (ConfigurationError, ValidationError) as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_profile", "message": str(error)}
+        ) from error
+    return {"data": profile}
+
+
+@app.delete("/profiles/{profile_id}", dependencies=[Depends(require_token)])
+def remove_profile(profile_id: str, request: Request) -> dict[str, Any]:
+    try:
+        request.app.state.profile_service.delete(profile_id)
+    except LastProfileError as error:
+        raise HTTPException(
+            status_code=409, detail={"code": "last_profile", "message": str(error)}
+        ) from error
+    rank_current(request)
+    return {"data": {"deleted": True}}
+
+
+def set_profile_source(
+    profile_id: str, source_id: int, member: bool, request: Request
+) -> dict[str, Any]:
+    if not request.app.state.profile_service.set_source(profile_id, source_id, member):
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "Source not found"}
+        )
+    rank_current(request)
+    return {"data": {"member": member}}
+
+
+@app.put("/profiles/{profile_id}/sources/{source_id}", dependencies=[Depends(require_token)])
+def put_profile_source(profile_id: str, source_id: int, request: Request) -> dict[str, Any]:
+    return set_profile_source(profile_id, source_id, True, request)
+
+
+@app.delete("/profiles/{profile_id}/sources/{source_id}", dependencies=[Depends(require_token)])
+def delete_profile_source(profile_id: str, source_id: int, request: Request) -> dict[str, Any]:
+    return set_profile_source(profile_id, source_id, False, request)
+
+
+@app.post("/profiles/{profile_id}/opml", dependencies=[Depends(require_token)])
+def post_opml(profile_id: str, value: OpmlImport, request: Request) -> dict[str, Any]:
+    try:
+        counts = request.app.state.profile_service.import_opml(profile_id, value.content)
+    except OpmlError as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_opml", "message": str(error)}
+        ) from error
+    except UnknownProfileError:
+        raise
+    except (ConfigurationError, ValidationError) as error:
+        raise HTTPException(
+            status_code=422, detail={"code": "invalid_source", "message": str(error)}
+        ) from error
+    rank_current(request)
+    return {"data": counts}
 
 
 @app.get("/health")
@@ -476,14 +574,16 @@ def get_media(
 
 
 @app.get("/sources", dependencies=[Depends(require_token)])
-def get_sources(request: Request) -> dict[str, Any]:
-    return {"data": request.app.state.source_service.list()}
+def get_sources(request: Request, profile: str | None = None) -> dict[str, Any]:
+    return {"data": request.app.state.source_service.list(profile)}
 
 
 @app.post("/sources", dependencies=[Depends(require_token)], status_code=201)
 def post_source(value: SourceCreate, request: Request) -> dict[str, Any]:
     try:
         source = request.app.state.source_service.create(value.model_dump())
+    except UnknownProfileError:
+        raise
     except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_source", "message": str(error)}
@@ -518,16 +618,21 @@ def delete_source(source_id: int, request: Request) -> dict[str, Any]:
 
 
 @app.get("/tags", dependencies=[Depends(require_token)])
-def get_tags(request: Request) -> dict[str, Any]:
-    return {"data": list_tags(request.app.state.session_factory)}
+def get_tags(request: Request, profile: str | None = None) -> dict[str, Any]:
+    return {"data": list_tags(request.app.state.session_factory, profile)}
 
 
 @app.post("/tags", dependencies=[Depends(require_token)], status_code=201)
 def post_tag(value: TagCreate, request: Request) -> dict[str, Any]:
     try:
         tag = create_tag(
-            request.app.state.session_factory, request.app.state.config_store, value.model_dump()
+            request.app.state.session_factory,
+            request.app.state.config_store,
+            value.model_dump(exclude={"profile"}),
+            value.profile,
         )
+    except UnknownProfileError:
+        raise
     except (ConfigurationError, ValidationError) as error:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_tag", "message": str(error)}

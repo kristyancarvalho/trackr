@@ -8,7 +8,7 @@ Com o pacote `trackr-server`, os arquivos ficam em `~/.config/trackr/`.
 
 | Arquivo | Conteúdo |
 |---|---|
-| `trackr.toml` | Fontes, etiquetas, ordenação, retenção, tradução e interface |
+| `trackr.toml` | Perfis, fontes, ordenação, retenção, tradução e interface |
 | `server.env` | Token da API, endereço de escuta e chaves de IA opcionais |
 | `ui.env` | Endereço do servidor e token usados pelo app |
 
@@ -28,7 +28,12 @@ target_language = "pt-BR"
 provider = "openrouter"
 model = "fornecedor/nome-do-modelo"
 
-[[tags]]
+[[profiles]]
+id = "linux"
+name = "Linux"
+catalog = true
+
+[[profiles.tags]]
 name = "kernel"
 keywords = ["linux kernel", "linus torvalds"]
 ```

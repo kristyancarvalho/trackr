@@ -17,12 +17,6 @@ func (view *Window) toggleSaved() {
 	}
 }
 
-func (view *Window) toggleFavorite() {
-	if article := view.reader.article; article != nil {
-		view.updateMark("favorite", !article.Favorite)
-	}
-}
-
 func (view *Window) updateMark(key string, value bool) {
 	id := view.reader.article.ID
 	request(view, func(ctx context.Context) (api.Article, error) {
@@ -96,7 +90,6 @@ func (view *Window) attachShortcuts() {
 		gdk.KEY_j: func() { view.moveSelection(1) },
 		gdk.KEY_k: func() { view.moveSelection(-1) },
 		gdk.KEY_s: view.toggleSaved,
-		gdk.KEY_f: view.toggleFavorite,
 		gdk.KEY_h: view.highlightSelection,
 		gdk.KEY_n: view.addNote,
 		gdk.KEY_t: view.translate,

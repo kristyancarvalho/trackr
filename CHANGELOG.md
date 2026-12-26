@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 - 2026-12-26
+
+- Add profiles: each one follows its own sources and tags. Switch them at the top of the sidebar; Saved, Annotated and History are kept per profile.
+- Import feeds from another reader with an OPML file.
+- trackr is now presented as a reader for any subject. The Linux catalog is the starting profile, and can be deleted once you have another.
+- Remove favorites. Favorite articles become saved ones.
+- The first start turns your `trackr.toml` into the Linux profile and keeps a copy in `trackr.toml.bak`.
+- Update the app and the server together: they no longer work with older versions. Back up first with `trackr-server backup`.
+
 ## 0.3.0 - 2026-12-25
 
 - Show article images inside the text, in the order the page has them, at a moderate size. Click one to see it large.

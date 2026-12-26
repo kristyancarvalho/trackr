@@ -55,7 +55,6 @@ type Article struct {
 	Score        int           `json:"score"`
 	Read         bool          `json:"read"`
 	Saved        bool          `json:"saved"`
-	Favorite     bool          `json:"favorite"`
 	Tags         []string      `json:"tags"`
 	Images       []Image       `json:"images"`
 	Highlights   []Highlight   `json:"highlights"`
@@ -134,11 +133,12 @@ type ArticlePage struct {
 }
 
 type Source struct {
-	ID        int    `json:"id"`
-	Name      string `json:"name"`
-	Language  string `json:"language"`
-	Enabled   bool   `json:"enabled"`
-	LastError string `json:"last_error"`
+	ID        int      `json:"id"`
+	Name      string   `json:"name"`
+	Language  string   `json:"language"`
+	Enabled   bool     `json:"enabled"`
+	LastError string   `json:"last_error"`
+	Profiles  []string `json:"profiles"`
 }
 
 type Tag struct {
@@ -176,8 +176,8 @@ type ArticleQuery struct {
 	Language  string
 	Cursor    string
 	Source    int
+	Profile   string
 	Saved     bool
-	Favorite  bool
 	Unread    bool
 	Annotated bool
 	History   bool
@@ -185,13 +185,13 @@ type ArticleQuery struct {
 
 func (query ArticleQuery) values() url.Values {
 	values := url.Values{"limit": {pageSize}}
-	texts := map[string]string{"q": query.Search, "tag": query.Tag, "language": query.Language, "cursor": query.Cursor}
+	texts := map[string]string{"q": query.Search, "tag": query.Tag, "language": query.Language, "cursor": query.Cursor, "profile": query.Profile}
 	for key, value := range texts {
 		if value != "" {
 			values.Set(key, value)
 		}
 	}
-	flags := map[string]bool{"saved": query.Saved, "favorite": query.Favorite, "unread": query.Unread, "annotated": query.Annotated, "history": query.History}
+	flags := map[string]bool{"saved": query.Saved, "unread": query.Unread, "annotated": query.Annotated, "history": query.History}
 	for key, enabled := range flags {
 		if enabled {
 			values.Set(key, "true")
@@ -229,22 +229,24 @@ func (client *Client) Sources(ctx context.Context) ([]Source, error) {
 	return do[[]Source](client, ctx, http.MethodGet, "/sources", nil)
 }
 
-func (client *Client) CreateSource(ctx context.Context, name, address, language, category string) (Source, error) {
-	return do[Source](client, ctx, http.MethodPost, "/sources", map[string]string{
-		"name": name, "url": address, "language": language, "category": category,
-	})
+func (client *Client) CreateSource(ctx context.Context, profile, name, address, language, category string) (Source, error) {
+	fields := map[string]string{"name": name, "url": address, "language": language, "category": category}
+	if profile != "" {
+		fields["profile"] = profile
+	}
+	return do[Source](client, ctx, http.MethodPost, "/sources", fields)
 }
 
 func (client *Client) PatchSource(ctx context.Context, id int, enabled bool) (Source, error) {
 	return do[Source](client, ctx, http.MethodPatch, fmt.Sprintf("/sources/%d", id), map[string]bool{"enabled": enabled})
 }
 
-func (client *Client) Tags(ctx context.Context) ([]Tag, error) {
-	return do[[]Tag](client, ctx, http.MethodGet, "/tags", nil)
+func (client *Client) Tags(ctx context.Context, profile string) ([]Tag, error) {
+	return do[[]Tag](client, ctx, http.MethodGet, "/tags?"+url.Values{"profile": {profile}}.Encode(), nil)
 }
 
-func (client *Client) CreateTag(ctx context.Context, name string, keywords []string) (Tag, error) {
-	return do[Tag](client, ctx, http.MethodPost, "/tags", map[string]any{"name": name, "keywords": keywords})
+func (client *Client) CreateTag(ctx context.Context, profile, name string, keywords []string) (Tag, error) {
+	return do[Tag](client, ctx, http.MethodPost, "/tags", map[string]any{"profile": profile, "name": name, "keywords": keywords})
 }
 
 func (client *Client) PatchTag(ctx context.Context, id int, name string, keywords []string) (Tag, error) {

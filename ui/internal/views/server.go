@@ -75,22 +75,16 @@ func (view *Window) startLocalServer() error {
 
 func (view *Window) refreshAll() {
 	view.refreshSettings()
-	view.refreshSidebar()
-	view.reload()
+	view.refreshProfiles(view.reload)
 }
 
 func (view *Window) resetSession() {
 	clear(view.thumbnails.textures)
 	view.articleList.filter = newFilter()
-	view.reader.requested = 0
-	view.reader.article = nil
-	view.reader.translation = nil
 	clear(view.reader.translationBar.pending)
 	clear(view.reader.summaryCard.pending)
 	clear(view.reader.summaryCard.open)
-	view.closeComposer()
-	view.renderSelected()
-	clearBox(view.panel.cards)
+	view.closeReader()
 	view.refreshAll()
 }
 

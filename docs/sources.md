@@ -1,6 +1,6 @@
 # Sources
 
-The default catalog is versioned in `config/default-sources.toml` and seeded into SQLite at startup. Add feeds in `config/trackr.toml` or through the desktop source preferences.
+The default catalog is versioned in `config/default-sources.toml` and seeded into SQLite at startup. It is followed by the Linux [profile](profiles.md), and its feeds can be added to any other. Add your own feeds in `config/trackr.toml` or through the desktop source preferences.
 
 ## Relevance
 

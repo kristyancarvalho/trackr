@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import tempfile
 import tomllib
 from collections.abc import Mapping
@@ -12,7 +13,7 @@ from typing import Any
 import tomli_w
 from pydantic import ValidationError
 
-from trackr.config.models import AppConfig, SourceConfig
+from trackr.config.models import AppConfig, SourceConfig, upgrade_document
 
 logger = logging.getLogger("trackr.config")
 SHARED_FILE_MODE = 0o664
@@ -54,24 +55,29 @@ class ConfigStore:
         except OSError:
             return None
 
-    def all_sources(self) -> list[SourceConfig]:
-        config = self.current()
+    def catalog_sources(self) -> list[SourceConfig]:
         default_path = Path(
             os.environ.get(
                 "TRACKR_DEFAULT_SOURCES_PATH", str(self.path.with_name("default-sources.toml"))
             )
         )
-        default_sources: list[SourceConfig] = []
-        if default_path.is_file():
-            try:
-                with default_path.open("rb") as catalog_file:
-                    catalog_document = tomllib.load(catalog_file)
-                default_sources = [
-                    SourceConfig.model_validate(item)
-                    for item in catalog_document.get("sources", [])
-                ]
-            except (OSError, tomllib.TOMLDecodeError, ValidationError, ValueError) as error:
-                raise ConfigurationError(str(error)) from error
+        if not default_path.is_file():
+            return []
+        try:
+            with default_path.open("rb") as catalog_file:
+                catalog_document = tomllib.load(catalog_file)
+            return [
+                SourceConfig.model_validate(item) for item in catalog_document.get("sources", [])
+            ]
+        except (OSError, tomllib.TOMLDecodeError, ValidationError, ValueError) as error:
+            raise ConfigurationError(str(error)) from error
+
+    def catalog_names(self) -> set[str]:
+        return {source.name for source in self.catalog_sources()}
+
+    def all_sources(self) -> list[SourceConfig]:
+        config = self.current()
+        default_sources = self.catalog_sources()
         disabled = {name.casefold() for name in config.disabled_sources}
         sources = [source for source in default_sources if source.name.casefold() not in disabled]
         sources.extend(config.sources)
@@ -86,12 +92,24 @@ class ConfigStore:
             try:
                 with self.path.open("rb") as config_file:
                     document = tomllib.load(config_file)
-                config = AppConfig.model_validate(document)
+                upgraded = upgrade_document(document)
+                config = AppConfig.model_validate(upgraded)
             except (OSError, tomllib.TOMLDecodeError, ValidationError, ValueError) as error:
                 raise ConfigurationError(str(error)) from error
+            if "profiles" not in document:
+                self._persist_upgrade(config)
             self._current = config
             self._seen = self._modified()
             return config
+
+    def _persist_upgrade(self, config: AppConfig) -> None:
+        backup = self.path.with_name(f"{self.path.name}.bak")
+        try:
+            if not backup.exists():
+                shutil.copy2(self.path, backup)
+            self._write(config)
+        except (OSError, ConfigurationError) as error:
+            logger.warning("the upgraded configuration was not written: %s", error)
 
     def update(self, changes: Mapping[str, Any]) -> AppConfig:
         with self._lock:

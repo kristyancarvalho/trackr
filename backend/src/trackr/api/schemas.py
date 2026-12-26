@@ -10,7 +10,6 @@ class StrictRequest(BaseModel):
 class ArticlePatch(StrictRequest):
     read: bool | None = None
     saved: bool | None = None
-    favorite: bool | None = None
 
 
 class SourceCreate(StrictRequest):
@@ -20,6 +19,7 @@ class SourceCreate(StrictRequest):
     category: str = Field(default="news", min_length=1, max_length=80)
     weight: float = Field(default=1.0, ge=0, le=1)
     enabled: bool = True
+    profile: str | None = Field(default=None, max_length=40)
 
 
 class SourcePatch(StrictRequest):
@@ -34,6 +34,15 @@ class SourcePatch(StrictRequest):
 class TagCreate(StrictRequest):
     name: str = Field(min_length=1, max_length=80)
     keywords: list[str] = Field(default_factory=list)
+    profile: str | None = Field(default=None, max_length=40)
+
+
+class ProfileName(StrictRequest):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class OpmlImport(StrictRequest):
+    content: str = Field(min_length=1, max_length=1_000_000)
 
 
 class TagPatch(StrictRequest):

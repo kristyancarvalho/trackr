@@ -8,11 +8,11 @@ from unittest.mock import patch
 import httpx
 from PIL import Image as PillowImage
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from trackr.config.store import ConfigStore
-from trackr.db.models import Article, Base, Image, Source
+from trackr.db.models import Article, Base, Image, ProfileSource, Source
 from trackr.feeds.canonical import canonicalize_url, url_hash
 from trackr.feeds.collector import FeedCollector
 from trackr.feeds.fetch import FetchError, SafeFetcher
@@ -31,6 +31,13 @@ FEED = (
     b"<pubDate>Wed, 23 Dec 2026 12:00:00 GMT</pubDate>"
     b"</item></channel></rss>"
 )
+
+
+def follow_all(session: Session) -> None:
+    session.add_all(
+        ProfileSource(profile="linux", source_id=identifier)
+        for identifier in session.scalars(select(Source.id))
+    )
 
 
 class FeedUtilityTests(unittest.TestCase):
@@ -159,6 +166,8 @@ class FeedUtilityTests(unittest.TestCase):
                         enabled=True,
                     )
                 )
+                session.flush()
+                follow_all(session)
                 session.commit()
             fetcher = SafeFetcher(transport=httpx.MockTransport(respond))
             collector = FeedCollector(factory, config_store, fetcher)
@@ -199,6 +208,8 @@ class FeedUtilityTests(unittest.TestCase):
                     enabled=True,
                 )
                 session.add(source)
+                session.flush()
+                follow_all(session)
                 session.commit()
                 source_id = source.id
             collector = FeedCollector(
@@ -254,6 +265,8 @@ class FeedUtilityTests(unittest.TestCase):
                         )
                         for index in range(3)
                     )
+                    session.flush()
+                    follow_all(session)
                     session.commit()
                 collector = FeedCollector(
                     factory,

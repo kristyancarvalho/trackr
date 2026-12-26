@@ -1,7 +1,7 @@
 pkgname=trackr-server
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc='Server for trackr: collects, ranks and translates Linux and open source news'
+pkgdesc='Server for trackr: collects, ranks and translates news on the subjects you follow'
 arch=('x86_64' 'aarch64')
 url='https://github.com/kristyancarvalho/trackr'
 license=('GPL-3.0-only')

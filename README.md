@@ -2,7 +2,7 @@
 
 <h1><img src="docs/assets/trackr.svg" alt="trackr." width="360"></h1>
 
-**A self-hosted reader for Linux and open source news.**<br>
+**A self-hosted news reader for the subjects you follow.**<br>
 Any language, as long as it matters. Translated by the AI provider you choose.
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-555555?labelColor=222222)](LICENSE)
@@ -20,6 +20,7 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 
 - [Overview](#overview)
 - [Features](#features)
+- [Profiles](#profiles)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
@@ -32,7 +33,7 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 
 ## Overview
 
-trackr collects news about Linux and open source software, ranks it by relevance and shows it in a GTK desktop app. It runs on your own machine: your reading list, notes and API keys stay with you.
+trackr collects news on the subjects you follow, ranks it by relevance and shows it in a GTK desktop app. It starts with a Linux and open source profile, and you can add others. It runs on your own machine: your reading list, notes and API keys stay with you.
 
 ![trackr showing the news list and the article reader](docs/assets/screenshot.png)
 
@@ -43,14 +44,21 @@ trackr collects news about Linux and open source software, ranks it by relevance
 
 - The server runs natively on your computer, or self-hosted with Docker
 - The app connects to a local or a remote server
-- A broad default catalog of sources in several languages, plus your own feeds
+- Profiles for different subjects, each with its own sources and tags
+- A catalog of Linux and open source sources in several languages, plus your own feeds and OPML import
 - Relevance ranking by rules, optionally refined by AI
 - Tracking tags that follow the topics you care about
 - Article translation with your own API key
 - Article images
-- Saved and favorite articles, kept forever
+- Saved articles, kept forever
 - Highlights and notes
 - A single declarative configuration file
+
+## Profiles
+
+A profile is a subject you follow: its sources and tags. trackr comes with a Linux profile; create others at the top of the sidebar, then add feeds by address or import them from another reader.
+
+Details: [docs/profiles.md](docs/profiles.md).
 
 ## Architecture
 
@@ -84,7 +92,7 @@ Details: [docs/configuration.md](docs/configuration.md).
 
 ## Sources
 
-News is accepted in any language when it is relevant. The default catalog covers news sites, kernel, distributions, desktops, foundations, projects and security.
+News is accepted in any language when it is relevant. The default catalog, used by the Linux profile, covers news sites, kernel, distributions, desktops, foundations, projects and security.
 
 Details: [docs/sources.md](docs/sources.md).
 
@@ -96,7 +104,7 @@ Details: [docs/ai-providers.md](docs/ai-providers.md).
 
 ## Data and retention
 
-Articles stay for one week and accumulate with new ones. Anything you save, favorite, highlight or annotate is kept until you delete it.
+Articles stay for one week and accumulate with new ones. Anything you save, highlight or annotate is kept until you delete it.
 
 Details: [docs/data-and-retention.md](docs/data-and-retention.md).
 

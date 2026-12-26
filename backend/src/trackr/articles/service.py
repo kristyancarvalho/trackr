@@ -6,7 +6,17 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import ColumnElement, column, func, literal, select, table, text, tuple_
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    column,
+    func,
+    literal,
+    select,
+    table,
+    text,
+    tuple_,
+)
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from trackr.articles.filters import ArticleFilters
@@ -14,6 +24,7 @@ from trackr.db.models import Article, ArticleTag, Highlight, Note, Tag
 from trackr.feeds.document import Document, Span, render_document
 from trackr.feeds.highlight import highlight
 from trackr.feeds.parser import translation_text
+from trackr.profiles.membership import profile_condition
 
 COVER_MINIMUM = (300, 150)
 SIZE_SUFFIX = re.compile(r"(?:-\d+x\d+|-scaled)?\.[A-Za-z0-9]+$")
@@ -36,7 +47,10 @@ def list_articles(
         items = articles[: filters.limit]
         next_cursor = str(items[-1].id) if len(articles) > filters.limit and items else None
         return {
-            "items": [serialize_article(article, include_content=False) for article in items],
+            "items": [
+                serialize_article(article, include_content=False, profile=filters.profile)
+                for article in items
+            ],
             "next_cursor": next_cursor,
         }
 
@@ -50,16 +64,19 @@ def filter_conditions(filters: ArticleFilters) -> list[ColumnElement[bool]]:
     tokens = re.findall(r"[\w-]+", filters.q or "", flags=re.UNICODE)
     if tokens:
         conditions.append(search_condition(tokens))
+    if filters.profile:
+        conditions.append(profile_condition(filters.profile, filters.keeps_orphans))
     if filters.tag:
-        conditions.append(Article.tag_links.any(ArticleTag.tag.has(Tag.name == filters.tag)))
+        matching = [Tag.name == filters.tag]
+        if filters.profile:
+            matching.append(Tag.profile == filters.profile)
+        conditions.append(Article.tag_links.any(ArticleTag.tag.has(and_(*matching))))
     if filters.source is not None:
         conditions.append(Article.source_id == filters.source)
     if filters.language:
         conditions.append(Article.language == filters.language)
     if filters.saved is not None:
         conditions.append(Article.saved.is_(filters.saved))
-    if filters.favorite is not None:
-        conditions.append(Article.favorite.is_(filters.favorite))
     if filters.unread is not None:
         conditions.append(Article.read.is_(not filters.unread))
     if filters.annotated:
@@ -173,7 +190,18 @@ def picture_name(address: str | None) -> str:
     return SIZE_SUFFIX.sub("", name)
 
 
-def serialize_article(article: Article, include_content: bool) -> dict[str, Any]:
+def tag_names(article: Article, profile: str | None) -> list[str]:
+    names = [
+        link.tag.name
+        for link in article.tag_links
+        if profile is None or link.tag.profile == profile
+    ]
+    return list(dict.fromkeys(names))
+
+
+def serialize_article(
+    article: Article, include_content: bool, profile: str | None = None
+) -> dict[str, Any]:
     source: dict[str, Any] | None = None
     if article.source is not None:
         source = {"id": article.source.id, "name": article.source.name}
@@ -191,8 +219,7 @@ def serialize_article(article: Article, include_content: bool) -> dict[str, Any]
         "read": article.read,
         "read_at": article.read_at,
         "saved": article.saved,
-        "favorite": article.favorite,
-        "tags": [link.tag.name for link in article.tag_links],
+        "tags": tag_names(article, profile),
         "cover": cover_url(article),
         "images": [
             {
