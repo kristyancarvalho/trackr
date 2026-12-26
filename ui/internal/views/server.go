@@ -75,8 +75,7 @@ func (view *Window) startLocalServer() error {
 
 func (view *Window) refreshAll() {
 	view.refreshSettings()
-	view.refreshSidebar()
-	view.reload()
+	view.refreshProfiles(view.reload)
 }
 
 func (view *Window) resetSession() {

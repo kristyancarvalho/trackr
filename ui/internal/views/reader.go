@@ -32,7 +32,6 @@ type reader struct {
 	images      *gtk.Box
 	scroller    *gtk.ScrolledWindow
 	save        *gtk.Button
-	favorite    *gtk.Button
 	translate   *gtk.Button
 	article     *api.Article
 	translation *api.Translation
@@ -117,7 +116,6 @@ func (view *Window) buildActions() gtk.Widgetter {
 	bar := gtk.NewBox(gtk.OrientationHorizontal, 4)
 	bar.AddCSSClass("toolbar")
 	view.reader.save = view.iconButton("bookmark-new-symbolic", "save")
-	view.reader.favorite = view.iconButton("non-starred-symbolic", "favorite")
 	view.reader.translate = view.iconButton("accessories-dictionary-symbolic", "translate")
 	view.reader.summaryCard.button = view.iconButton("view-list-bullet-symbolic", "tldr")
 	view.reader.summaryCard.button.ConnectClicked(view.toggleSummary)
@@ -125,12 +123,11 @@ func (view *Window) buildActions() gtk.Widgetter {
 	note := view.iconButton("document-edit-symbolic", "note")
 	browser := view.iconButton("web-browser-symbolic", "open_browser")
 	view.reader.save.ConnectClicked(view.toggleSaved)
-	view.reader.favorite.ConnectClicked(view.toggleFavorite)
 	view.reader.translate.ConnectClicked(view.translate)
 	highlight.ConnectClicked(view.highlightSelection)
 	note.ConnectClicked(view.addNote)
 	browser.ConnectClicked(view.openInBrowser)
-	for _, button := range []*gtk.Button{view.reader.save, view.reader.favorite, view.reader.translate, view.reader.summaryCard.button, highlight, note, browser} {
+	for _, button := range []*gtk.Button{view.reader.save, view.reader.translate, view.reader.summaryCard.button, highlight, note, browser} {
 		bar.Append(button)
 	}
 	spacer := gtk.NewBox(gtk.OrientationHorizontal, 0)
@@ -213,10 +210,8 @@ func (view *Window) renderSelected() {
 
 func (view *Window) renderMarks(article api.Article) {
 	view.reader.save.SetIconName(pick(article.Saved, "user-bookmarks-symbolic", "bookmark-new-symbolic"))
-	view.reader.favorite.SetIconName(pick(article.Favorite, "starred-symbolic", "non-starred-symbolic"))
 	view.reader.save.SetTooltipText(view.text(pick(article.Saved, "saved_mark", "save")))
 	setActive(view.reader.save, article.Saved)
-	setActive(view.reader.favorite, article.Favorite)
 }
 
 func setActive(button *gtk.Button, active bool) {

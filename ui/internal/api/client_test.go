@@ -69,7 +69,7 @@ func TestCreateSourceSendsValidatedSourceFields(t *testing.T) {
 	defer server.Close()
 	client := New(server.URL, testToken)
 	source, err := client.CreateSource(
-		context.Background(), "Example", "https://example.org/feed.xml", "en", "news",
+		context.Background(), "", "Example", "https://example.org/feed.xml", "en", "news",
 	)
 	if err != nil {
 		t.Fatal(err)

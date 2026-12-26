@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"slices"
 
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
@@ -31,13 +32,13 @@ type sidebar struct {
 func (view *Window) buildSidebar() gtk.Widgetter {
 	box := gtk.NewBox(gtk.OrientationVertical, 2)
 	setMargins(box, 8, 8)
+	box.Append(view.buildProfileSelector())
 	entries := []struct {
 		icon string
 		item filter
 	}{
 		{"mail-unread-symbolic", newFilter()},
 		{"user-bookmarks-symbolic", filter{key: "saved", query: api.ArticleQuery{Saved: true}}},
-		{"starred-symbolic", filter{key: "favorites", query: api.ArticleQuery{Favorite: true}}},
 		{"document-edit-symbolic", filter{key: "annotated", query: api.ArticleQuery{Annotated: true}}},
 		{"view-list-symbolic", filter{key: "all"}},
 		{"document-open-recent-symbolic", filter{key: "history", query: api.ArticleQuery{History: true}}},
@@ -108,8 +109,7 @@ func (view *Window) refreshSidebar() {
 	if !view.client.Configured() {
 		return
 	}
-	view.refreshSources()
-	view.refreshTags()
+	view.refreshProfiles(nil)
 }
 
 func (view *Window) refreshSources() {
@@ -117,7 +117,7 @@ func (view *Window) refreshSources() {
 		clearBox(view.sidebar.sources)
 		var languages []string
 		for _, source := range sources {
-			if !source.Enabled {
+			if !source.Enabled || !slices.Contains(source.Profiles, view.profiles.active) {
 				continue
 			}
 			languages = append(languages, source.Language)
@@ -148,7 +148,13 @@ func (view *Window) showLanguages(languages []string) {
 }
 
 func (view *Window) refreshTags() {
-	request(view, view.client.Tags, func(tags []api.Tag) {
+	profile := view.profiles.active
+	request(view, func(ctx context.Context) ([]api.Tag, error) {
+		return view.client.Tags(ctx, profile)
+	}, func(tags []api.Tag) {
+		if profile != view.profiles.active {
+			return
+		}
 		clearBox(view.sidebar.tags)
 		if len(tags) == 0 {
 			view.sidebar.tags.Append(label(view.text("no_tags"), dimClass, "caption"))
@@ -168,7 +174,7 @@ func (view *Window) selectFilter(item filter) {
 	view.reload()
 }
 
-var sidebarKeys = []string{"new", "saved", "favorites", "annotated", "all", "history", "tags", "sources", "languages"}
+var sidebarKeys = []string{"new", "saved", "annotated", "all", "history", "tags", "sources", "languages"}
 
 func (view *Window) applyHiddenSidebar(value any) {
 	view.hiddenSidebar = map[string]bool{}
