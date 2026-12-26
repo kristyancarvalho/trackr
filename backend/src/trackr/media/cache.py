@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import os
 import tempfile
+import threading
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -36,9 +37,15 @@ class ImageCacheError(Exception):
 READER_WIDTH = 1440
 MINIMUM_IMAGE = (48, 32)
 VARIANT_QUALITY = 85
+DECODING = threading.Lock()
 
 
 def image_variant(path: Path, kind: str) -> Path:
+    with DECODING:
+        return _image_variant(path, kind)
+
+
+def _image_variant(path: Path, kind: str) -> Path:
     for suffix in (".jpg", ".png"):
         existing = path.with_name(f"{path.stem}.{kind}{suffix}")
         if existing.is_file():

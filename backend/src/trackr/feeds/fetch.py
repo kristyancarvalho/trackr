@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urljoin
 
+import certifi
 import httpx
 
 from trackr.feeds.security import resolve_public_address
@@ -30,6 +33,11 @@ class FetchError(Exception):
     pass
 
 
+@lru_cache(maxsize=1)
+def tls_context() -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 class SafeFetcher:
     def __init__(
         self, timeout_seconds: float = 20, max_redirects: int = 5, transport: Any | None = None
@@ -52,6 +60,7 @@ class SafeFetcher:
             timeout=httpx.Timeout(self.timeout_seconds),
             follow_redirects=False,
             trust_env=False,
+            verify=tls_context(),
             transport=self.transport,
         ) as client:
             for _ in range(self.max_redirects + 1):
