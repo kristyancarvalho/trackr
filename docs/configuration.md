@@ -33,8 +33,8 @@ model = "vendor/model-name"
 api_key_env = "OPENROUTER_API_KEY"
 
 [[profiles]]
-id = "linux"
-name = "Linux"
+id = "technology"
+name = "Technology"
 catalog = true
 sources = ["My blog"]
 

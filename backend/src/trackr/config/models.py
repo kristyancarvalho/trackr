@@ -4,8 +4,9 @@ from typing import Any, Literal, Self
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
 PROFILE_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
-DEFAULT_PROFILE_ID = "linux"
-DEFAULT_PROFILE_NAME = "Linux"
+DEFAULT_PROFILE_ID = "technology"
+DEFAULT_PROFILE_NAME = "Technology"
+FORMER_DEFAULT_PROFILE = ("linux", "Linux", True)
 REMOVED_SIDEBAR_ITEMS = {"favorites"}
 
 
@@ -18,6 +19,7 @@ def upgrade_document(document: Mapping[str, Any]) -> dict[str, Any]:
             kept = [item for item in hidden if item not in REMOVED_SIDEBAR_ITEMS]
             upgraded["ui"] = {**interface, "hidden_sidebar": kept}
     if "profiles" in upgraded:
+        upgraded["profiles"] = [_renamed_default(item) for item in upgraded["profiles"]]
         return upgraded
     names = [
         item["name"]
@@ -34,6 +36,15 @@ def upgrade_document(document: Mapping[str, Any]) -> dict[str, Any]:
         }
     ]
     return upgraded
+
+
+def _renamed_default(profile: Any) -> Any:
+    if not isinstance(profile, Mapping):
+        return profile
+    identity = (profile.get("id"), profile.get("name"), profile.get("catalog"))
+    if identity != FORMER_DEFAULT_PROFILE:
+        return profile
+    return {**profile, "id": DEFAULT_PROFILE_ID, "name": DEFAULT_PROFILE_NAME}
 
 
 class StrictModel(BaseModel):

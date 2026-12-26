@@ -1,6 +1,6 @@
 # Profiles
 
-A profile is a subject you follow. It has its own sources and tags, so news about one subject does not mix with another. trackr starts with a Linux profile that follows the default catalog.
+A profile is a subject you follow. It has its own sources and tags, so news about one subject does not mix with another. trackr starts with a Technology profile that follows the default catalog, mostly about Linux and open source. The app shows its name in your language until you rename it.
 
 ## In the app
 
@@ -21,8 +21,8 @@ Most readers export their subscriptions as an OPML file. Importing one adds its 
 
 ```toml
 [[profiles]]
-id = "linux"
-name = "Linux"
+id = "technology"
+name = "Technology"
 catalog = true
 sources = ["My blog"]
 without = ["Phoronix"]
@@ -54,4 +54,4 @@ url = "https://space.example/rss"
 | `without` | Catalog sources left out of this profile |
 | `tags` | Tags of this profile |
 
-A file written before 0.4.0 is turned into the Linux profile when the server starts, and the original is kept as `trackr.toml.bak`.
+A file written before 0.4.0 is turned into the Technology profile when the server starts, and the original is kept as `trackr.toml.bak`.

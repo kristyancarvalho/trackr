@@ -56,7 +56,7 @@ trackr collects news on the subjects you follow, ranks it by relevance and shows
 
 ## Profiles
 
-A profile is a subject you follow: its sources and tags. trackr comes with a Linux profile; create others at the top of the sidebar, then add feeds by address or import them from another reader.
+A profile is a subject you follow: its sources and tags. trackr comes with a Technology profile; create others at the top of the sidebar, then add feeds by address or import them from another reader.
 
 Details: [docs/profiles.md](docs/profiles.md).
 
@@ -92,7 +92,7 @@ Details: [docs/configuration.md](docs/configuration.md).
 
 ## Sources
 
-News is accepted in any language when it is relevant. The default catalog, used by the Linux profile, covers news sites, kernel, distributions, desktops, foundations, projects and security.
+News is accepted in any language when it is relevant. The default catalog, used by the Technology profile, covers news sites, kernel, distributions, desktops, foundations, projects and security.
 
 Details: [docs/sources.md](docs/sources.md).
 

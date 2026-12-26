@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 - 2026-12-26
+
+- Rename the starting profile from Linux to Technology; the app shows it as Tecnologia in Portuguese. A profile you renamed keeps your name.
+
 ## 0.4.1 - 2026-12-26
 
 - Fix a crash when switching profiles in the sidebar.
