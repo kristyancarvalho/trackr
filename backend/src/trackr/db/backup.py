@@ -9,7 +9,7 @@ from pathlib import Path
 def create_backup(database: Path, media: Path, destination: Path) -> Path:
     name = f"trackr-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.tar.gz"
     archive_path = destination / name
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(prefix=".staging-", dir=destination) as directory:
         snapshot = Path(directory) / "trackr.sqlite3"
         source = sqlite3.connect(database)
         target = sqlite3.connect(snapshot)
@@ -18,10 +18,12 @@ def create_backup(database: Path, media: Path, destination: Path) -> Path:
         finally:
             target.close()
             source.close()
-        with tarfile.open(archive_path, "w:gz") as archive:
+        partial = Path(directory) / name
+        with tarfile.open(partial, "w:gz") as archive:
             archive.add(snapshot, arcname="data/trackr.sqlite3")
             archive.add(media, arcname="media")
-    archive_path.chmod(0o660)
+        partial.chmod(0o660)
+        partial.replace(archive_path)
     return archive_path
 
 
