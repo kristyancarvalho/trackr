@@ -83,6 +83,7 @@ func (view *Window) refreshProfiles(done func()) {
 			view.useProfile(profiles[0].ID)
 		}
 		view.showProfiles(profiles)
+		view.showEmptyState()
 		changed := previous != view.profiles.active
 		if done != nil {
 			done()

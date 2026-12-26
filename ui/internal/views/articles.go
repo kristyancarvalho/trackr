@@ -139,18 +139,22 @@ func (view *Window) showPage(page api.ArticlePage, appendPage bool) {
 	}
 	view.articleList.cursor = page.NextCursor
 	view.articleList.more.SetVisible(page.NextCursor != "")
-	profile, known := view.activeProfile()
-	withoutFeeds := known && profile.SourceCount == 0
-	empty := len(view.articleList.items) == 0
-	view.articleList.empty.SetText(view.text(pick(withoutFeeds, "empty_profile", "no_articles")))
-	view.articleList.empty.SetVisible(empty)
-	view.articleList.addFeeds.SetVisible(empty && withoutFeeds)
+	view.showEmptyState()
 	if !view.articleList.focused {
 		view.articleList.focused = view.focusList()
 	}
 	view.showListTitle()
 	view.articleList.count.SetText(itoa(len(view.articleList.items)) + pick(page.NextCursor != "", "+", ""))
 	view.status.SetText("")
+}
+
+func (view *Window) showEmptyState() {
+	profile, known := view.activeProfile()
+	withoutFeeds := known && profile.SourceCount == 0
+	empty := len(view.articleList.items) == 0
+	view.articleList.empty.SetText(view.text(pick(withoutFeeds, "empty_profile", "no_articles")))
+	view.articleList.empty.SetVisible(empty)
+	view.articleList.addFeeds.SetVisible(empty && withoutFeeds)
 }
 
 func (view *Window) focusList() bool {
