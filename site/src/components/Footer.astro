@@ -1,0 +1,41 @@
+---
+import { type Locale, repository, strings } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+---
+
+<footer>
+  <div class="shell">
+    <span class="pin">trackr</span>
+    <a href={`${repository}/blob/main/LICENSE`}>{text.license}</a>
+    <a href={repository}>{text.github}</a>
+    <a href="https://aur.archlinux.org/packages/trackr-bin">AUR</a>
+  </div>
+</footer>
+
+<style>
+  footer {
+    border-top: 1px solid var(--line);
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+  }
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.75rem;
+    padding-block: 2rem;
+  }
+
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-right: auto;
+  }
+</style>

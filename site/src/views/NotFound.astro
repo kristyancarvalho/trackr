@@ -1,0 +1,19 @@
+---
+import { type Locale, localePath, strings } from "../i18n";
+import Base from "../layouts/Base.astro";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+---
+
+<Base locale={locale} path="/" title={text.notFoundTitle}>
+  <div class="shell section">
+    <h1>{text.notFoundTitle}</h1>
+    <p class="lead">{text.notFoundText}</p>
+    <a class="button primary" href={localePath(locale, "/")}>{text.backHome}</a>
+  </div>
+</Base>

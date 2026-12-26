@@ -1,0 +1,54 @@
+---
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/source-serif-4";
+import "@fontsource-variable/space-grotesk";
+import "../styles/tokens.css";
+import "../styles/base.css";
+import social from "../assets/shots/reader.png";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import { type Locale, localePath, strings } from "../i18n";
+
+interface Props {
+  locale: Locale;
+  path: string;
+  title?: string;
+  description?: string;
+}
+
+const { locale, path, title, description } = Astro.props;
+const text = strings[locale];
+const summary = description ?? text.description;
+const heading = title ? `${title} · trackr.` : "trackr.";
+const address = (target: Locale) => new URL(localePath(target, path), Astro.site).href;
+---
+
+<!doctype html>
+<html lang={text.language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{heading}</title>
+    <meta name="description" content={summary} />
+    <meta name="theme-color" content="#141416" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={address(locale)} />
+    <link rel="alternate" hreflang="en" href={address("en")} />
+    <link rel="alternate" hreflang="pt-BR" href={address("pt")} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={heading} />
+    <meta property="og:description" content={summary} />
+    <meta property="og:url" content={address(locale)} />
+    <meta property="og:image" content={new URL(social.src, Astro.site).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#content">{text.skip}</a>
+    <Header locale={locale} path={path} />
+    <main id="content">
+      <slot />
+    </main>
+    <Footer locale={locale} />
+  </body>
+</html>

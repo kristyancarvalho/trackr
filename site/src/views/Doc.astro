@@ -1,0 +1,137 @@
+---
+import { type CollectionEntry, render } from "astro:content";
+import { type Locale, localePath, strings } from "../i18n";
+import Base from "../layouts/Base.astro";
+import { docPath, pages, slug } from "../lib/docs";
+
+interface Props {
+  locale: Locale;
+  entry: CollectionEntry<"docs">;
+}
+
+const { locale, entry } = Astro.props;
+const text = strings[locale];
+const { Content } = await render(entry);
+const list = await pages(locale);
+const path = docPath(slug(entry));
+---
+
+<Base locale={locale} path={path} title={entry.data.title} description={entry.data.description}>
+  <div class="shell section layout">
+    <nav class="panel" aria-label={text.docsNavigation}>
+      <p>{text.docsTitle}</p>
+      <ul>
+        {
+          list.map((item) => (
+            <li>
+              <a href={localePath(locale, docPath(slug(item)))} aria-current={item.id === entry.id ? "page" : undefined}>
+                {item.data.title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <article>
+      <h1>{entry.data.title}</h1>
+      <p class="lead">{entry.data.description}</p>
+      <Content />
+    </article>
+  </div>
+</Base>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(1.5rem, 5vw, 3.5rem);
+    padding-block: 2.5rem 5rem;
+  }
+
+  nav {
+    position: sticky;
+    top: 1rem;
+    padding: 0.75rem;
+  }
+
+  nav p {
+    margin: 0.25rem 0.75rem 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  nav a {
+    display: block;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--radius-small);
+    text-decoration: none;
+    color: var(--ink-soft);
+  }
+
+  nav a:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  nav a[aria-current="page"] {
+    background: var(--hover);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  article {
+    max-width: 44rem;
+  }
+
+  article h1 {
+    font-size: clamp(2rem, 4vw, 2.75rem);
+  }
+
+  article :global(h2) {
+    margin-top: 2.25rem;
+    font-size: 1.5rem;
+  }
+
+  article :global(table) {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin-bottom: 1.25rem;
+    font-size: 0.95rem;
+  }
+
+  article :global(th),
+  article :global(td) {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.55rem 0.85rem 0.55rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  article :global(td code) {
+    white-space: nowrap;
+  }
+
+  article :global(li) {
+    margin-bottom: 0.35rem;
+  }
+
+  @media (max-width: 52rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    nav {
+      position: static;
+    }
+  }
+</style>

@@ -1,0 +1,117 @@
+---
+import { type Locale, repository, strings } from "../i18n";
+import Base from "../layouts/Base.astro";
+import { hasBinary, segments } from "../lib/changelog";
+import { releases } from "../lib/releases";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+const format = new Intl.DateTimeFormat(text.language, { dateStyle: "long", timeZone: "UTC" });
+---
+
+<Base locale={locale} path="/releases/" title={text.releasesTitle} description={text.releasesText}>
+  <div class="shell section">
+    <h1>{text.releasesTitle}</h1>
+    <p class="lead">{text.releasesText} {text.changelogNote}</p>
+    <ol>
+      {
+        releases.map((release, index) => (
+          <li class="panel" id={`v${release.version}`}>
+            <header>
+              <h2>
+                <a href={`#v${release.version}`}>{release.version}</a>
+              </h2>
+              <time datetime={release.date}>{format.format(new Date(release.date))}</time>
+              {index === 0 && <span class="pin newest">{text.newest}</span>}
+            </header>
+            <ul lang="en">
+              {release.items.map((item) => (
+                <li>{segments(item).map((part) => (part.code ? <code>{part.value}</code> : part.value))}</li>
+              ))}
+            </ul>
+            <p class="actions">
+              <a href={`${repository}/releases/tag/v${release.version}`}>{text.releasePage}</a>
+              {hasBinary(release.version) && (
+                <a href={`${repository}/releases/download/v${release.version}/trackr-${release.version}-x86_64.tar.gz`}>
+                  {text.download}
+                </a>
+              )}
+            </p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</Base>
+
+<style>
+  .shell {
+    max-width: 52rem;
+  }
+
+  ol {
+    list-style: none;
+    padding: 0;
+    margin: 2.5rem 0 0;
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  ol > li {
+    padding: clamp(1.25rem, 4vw, 2rem);
+    scroll-margin-top: 1rem;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.75rem;
+  }
+
+  h2 a {
+    text-decoration: none;
+  }
+
+  time {
+    color: var(--ink-muted);
+  }
+
+  .newest {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  ul {
+    margin: 0 0 1.25rem;
+    padding-left: 1.1rem;
+    font-family: var(--font-reading);
+    font-size: 1.08rem;
+    color: var(--ink-soft);
+  }
+
+  ul li + li {
+    margin-top: 0.4rem;
+  }
+
+  .actions {
+    margin: 0;
+    gap: 1.25rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+  }
+</style>
