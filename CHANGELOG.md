@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-26
+
+- Fix a crash when switching profiles in the sidebar.
+
 ## 0.4.0 - 2026-12-26
 
 - Add profiles: each one follows its own sources and tags. Switch them at the top of the sidebar; Saved, Annotated and History are kept per profile.
