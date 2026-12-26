@@ -15,6 +15,7 @@ from trackr.db.models import Article, Base, ProfileSource, Source
 from trackr.feeds.collector import ACTIVE_SOURCES, FeedCollector
 from trackr.ranking import scorer
 
+
 def ranked(batch_size: int) -> list[tuple[int, int, list[str]]]:
     now = datetime(2026, 12, 24, 12, tzinfo=UTC)
     engine = create_engine(
