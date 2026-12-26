@@ -12,8 +12,8 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from trackr.config.models import AppConfig, TagConfig
-from trackr.db.models import AIUsage, Article, ArticleTag, Source, Tag
+from trackr.config.models import AppConfig, ProfileConfig, TagConfig
+from trackr.db.models import AIUsage, Article, ArticleTag, ProfileSource, Source, Tag
 from trackr.feeds.canonical import canonicalize_url
 
 LINK_PATTERN = re.compile(r'href="(https?://[^"]+)"')
@@ -118,17 +118,32 @@ def add_link_matches(articles: Sequence[Article], matches: dict[int, set[int]]) 
                 record_match(matches, first, second)
 
 
-def sync_tags(session: Session, configured: Sequence[TagConfig]) -> dict[str, Tag]:
-    tags: dict[str, Tag] = {}
-    for item in configured:
-        tag = session.scalar(select(Tag).where(Tag.name == item.name))
-        if tag is None:
-            tag = Tag(name=item.name)
-            session.add(tag)
-        tag.keywords = json.dumps(item.keywords)
-        tags[item.name] = tag
+def sync_tags(session: Session, config: AppConfig) -> dict[tuple[str, str], Tag]:
+    stored = {(tag.profile, tag.name): tag for tag in session.scalars(select(Tag))}
+    tags: dict[tuple[str, str], Tag] = {}
+    for profile in config.profiles:
+        for item in profile.tags:
+            key = (profile.id, item.name)
+            tag = stored.get(key)
+            if tag is None:
+                tag = Tag(profile=profile.id, name=item.name)
+                session.add(tag)
+            tag.keywords = json.dumps(item.keywords)
+            tags[key] = tag
+    for key, tag in stored.items():
+        if key not in tags:
+            session.delete(tag)
     session.flush()
     return tags
+
+
+def source_profiles(session: Session, config: AppConfig) -> dict[int, list[ProfileConfig]]:
+    profiles = {profile.id: profile for profile in config.profiles}
+    followed: dict[int, list[ProfileConfig]] = defaultdict(list)
+    for row in session.scalars(select(ProfileSource).order_by(ProfileSource.profile)):
+        if row.profile in profiles:
+            followed[row.source_id].append(profiles[row.profile])
+    return followed
 
 
 def rank_articles(
@@ -144,24 +159,32 @@ def rank_articles(
             .order_by(Article.published_at.desc(), Article.id.asc())
         ).all()
         repetitions = repeated_sources([article for article, _ in rows])
-        tags = sync_tags(session, config.tags)
+        tags = sync_tags(session, config)
+        followed = source_profiles(session, config)
         reranked = set(
             session.scalars(select(AIUsage.article_id).where(AIUsage.operation == "rerank"))
         )
         for article, source_weight in rows:
-            score, names = calculate_score(
-                article.title,
-                article.text,
-                source_weight or 0.0,
-                config.tags,
-                len(repetitions.get(article.id, ())),
-                article.published_at,
-                current_time,
-            )
+            scores: list[int] = []
+            matched: list[tuple[str, str]] = []
+            profiles: list[ProfileConfig | None] = [*followed.get(article.source_id or 0, [])]
+            for profile in profiles or [None]:
+                score, names = calculate_score(
+                    article.title,
+                    article.text,
+                    source_weight or 0.0,
+                    profile.tags if profile else (),
+                    len(repetitions.get(article.id, ())),
+                    article.published_at,
+                    current_time,
+                )
+                scores.append(score)
+                if profile:
+                    matched.extend((profile.id, name) for name in names)
             if article.id not in reranked:
-                article.score = score
+                article.score = max(scores)
             article.tag_links.clear()
             session.flush()
-            article.tag_links.extend(ArticleTag(tag=tags[name]) for name in names)
+            article.tag_links.extend(ArticleTag(tag=tags[key]) for key in matched)
         session.commit()
         return len(rows)

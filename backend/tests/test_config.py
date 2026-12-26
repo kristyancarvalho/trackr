@@ -37,7 +37,8 @@ class ConfigStoreTests(unittest.TestCase):
 
     def test_duplicate_names_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            AppConfig.model_validate({"tags": [{"name": "Linux"}, {"name": "linux"}]})
+            tags = [{"name": "Linux"}, {"name": "linux"}]
+            AppConfig.model_validate({"profiles": [{"id": "a", "name": "A", "tags": tags}]})
 
     def test_resource_limits_cannot_exceed_product_limits(self) -> None:
         invalid_values = [

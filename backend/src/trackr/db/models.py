@@ -44,11 +44,22 @@ class Source(Base):
     articles: Mapped[list[Article]] = relationship(back_populates="source")
 
 
+class ProfileSource(Base):
+    __tablename__ = "profile_sources"
+
+    profile: Mapped[str] = mapped_column(String(40), primary_key=True)
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
 class Tag(Base):
     __tablename__ = "tags"
+    __table_args__ = (UniqueConstraint("profile", "name", name="uq_tags_profile_name"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(80), unique=True)
+    profile: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80))
     keywords: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
@@ -65,7 +76,7 @@ class Article(Base):
         Index("ix_articles_collected_at", "collected_at"),
         Index("ix_articles_score", "score"),
         Index("ix_articles_read_at", "read_at"),
-        Index("ix_articles_flags", "read", "saved", "favorite"),
+        Index("ix_articles_flags", "read", "saved"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -88,7 +99,6 @@ class Article(Base):
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     saved: Mapped[bool] = mapped_column(Boolean, default=False)
-    favorite: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[Source | None] = relationship(back_populates="articles")
     tag_links: Mapped[list[ArticleTag]] = relationship(
         back_populates="article", cascade="all, delete-orphan"

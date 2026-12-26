@@ -17,3 +17,8 @@ language = "system"
 notifications = true
 background = false
 
+[[profiles]]
+id = "linux"
+name = "Linux"
+catalog = true
+

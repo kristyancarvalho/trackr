@@ -1,6 +1,39 @@
-from typing import Literal, Self
+from collections.abc import Mapping
+from typing import Any, Literal, Self
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+
+PROFILE_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
+DEFAULT_PROFILE_ID = "linux"
+DEFAULT_PROFILE_NAME = "Linux"
+REMOVED_SIDEBAR_ITEMS = {"favorites"}
+
+
+def upgrade_document(document: Mapping[str, Any]) -> dict[str, Any]:
+    upgraded = dict(document)
+    interface = upgraded.get("ui")
+    if isinstance(interface, Mapping):
+        hidden = interface.get("hidden_sidebar")
+        if isinstance(hidden, list):
+            kept = [item for item in hidden if item not in REMOVED_SIDEBAR_ITEMS]
+            upgraded["ui"] = {**interface, "hidden_sidebar": kept}
+    if "profiles" in upgraded:
+        return upgraded
+    names = [
+        item["name"]
+        for item in upgraded.get("sources", [])
+        if isinstance(item, Mapping) and "name" in item
+    ]
+    upgraded["profiles"] = [
+        {
+            "id": DEFAULT_PROFILE_ID,
+            "name": DEFAULT_PROFILE_NAME,
+            "catalog": True,
+            "sources": names,
+            "tags": upgraded.pop("tags", []),
+        }
+    ]
+    return upgraded
 
 
 class StrictModel(BaseModel):
@@ -41,7 +74,6 @@ class ProviderConfig(StrictModel):
 SidebarItem = Literal[
     "new",
     "saved",
-    "favorites",
     "annotated",
     "all",
     "history",
@@ -63,6 +95,26 @@ class TagConfig(StrictModel):
     keywords: list[str] = Field(default_factory=list)
 
 
+class ProfileConfig(StrictModel):
+    id: str = Field(pattern=PROFILE_ID_PATTERN)
+    name: str = Field(min_length=1, max_length=60)
+    catalog: bool = False
+    sources: list[str] = Field(default_factory=list)
+    without: list[str] = Field(default_factory=list)
+    tags: list[TagConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def ensure_unique_tags(self) -> Self:
+        names = [tag.name.casefold() for tag in self.tags]
+        if len(names) != len(set(names)):
+            raise ValueError("tag names must be unique within a profile")
+        return self
+
+
+def default_profile() -> ProfileConfig:
+    return ProfileConfig(id=DEFAULT_PROFILE_ID, name=DEFAULT_PROFILE_NAME, catalog=True)
+
+
 class SourceConfig(StrictModel):
     name: str = Field(min_length=1, max_length=120)
     url: AnyHttpUrl
@@ -79,16 +131,24 @@ class AppConfig(StrictModel):
     translation: TranslationConfig = Field(default_factory=TranslationConfig)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = Field(default_factory=UiConfig)
-    tags: list[TagConfig] = Field(default_factory=list)
+    profiles: list[ProfileConfig] = Field(
+        default_factory=lambda: [default_profile()], min_length=1
+    )
     sources: list[SourceConfig] = Field(default_factory=list)
     disabled_sources: list[str] = Field(default_factory=list)
 
+    def profile(self, profile_id: str) -> ProfileConfig | None:
+        return next((item for item in self.profiles if item.id == profile_id), None)
+
     @model_validator(mode="after")
     def ensure_unique_names(self) -> Self:
-        tag_names = [tag.name.casefold() for tag in self.tags]
+        profile_ids = [profile.id for profile in self.profiles]
+        profile_names = [profile.name.casefold() for profile in self.profiles]
         source_names = [source.name.casefold() for source in self.sources]
-        if len(tag_names) != len(set(tag_names)):
-            raise ValueError("tag names must be unique")
+        if len(profile_ids) != len(set(profile_ids)):
+            raise ValueError("profile ids must be unique")
+        if len(profile_names) != len(set(profile_names)):
+            raise ValueError("profile names must be unique")
         if len(source_names) != len(set(source_names)):
             raise ValueError("source names must be unique")
         return self

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from trackr.articles.retention import remember_purged
 from trackr.config.models import SourceConfig
 from trackr.config.store import ConfigStore, ConfigurationError
-from trackr.db.models import Article, Source
+from trackr.db.models import Article, ProfileSource, Source
 from trackr.feeds.collector import seed_sources
 from trackr.media.cache import ImageCache
+from trackr.profiles.config import find_profile, save_profiles
+from trackr.profiles.membership import belongs, with_source, without_source
 
 
 class SourceService:
@@ -26,12 +29,21 @@ class SourceService:
         self.config_store = config_store
         self.image_cache = image_cache
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self, profile_id: str | None = None) -> builtins.list[dict[str, Any]]:
         with self.session_factory() as session:
+            followed: dict[int, list[str]] = {}
+            for row in session.scalars(select(ProfileSource).order_by(ProfileSource.profile)):
+                followed.setdefault(row.source_id, []).append(row.profile)
             sources = session.scalars(select(Source).order_by(Source.name)).all()
-            return [self._serialize(source) for source in sources]
+            return [
+                self._serialize(source, followed.get(source.id, []))
+                for source in sources
+                if profile_id is None or profile_id in followed.get(source.id, [])
+            ]
 
     def create(self, value: dict[str, Any]) -> dict[str, Any]:
+        value = dict(value)
+        profile = find_profile(self.config_store.current(), value.pop("profile", None))
         source_config = SourceConfig.model_validate(value)
         for existing in self.config_store.all_sources():
             if existing.name.casefold() == source_config.name.casefold() or str(
@@ -41,13 +53,21 @@ class SourceService:
         configured = self.config_store.current().sources
         next_sources = [item.model_dump(mode="json") for item in configured]
         next_sources.append(source_config.model_dump(mode="json"))
-        self.config_store.update({"sources": next_sources})
+        member = with_source(profile, source_config.name, self.config_store.catalog_names())
+        save_profiles(
+            self.config_store,
+            [
+                member if item.id == member.id else item
+                for item in self.config_store.current().profiles
+            ],
+            {"sources": next_sources},
+        )
         seed_sources(self.session_factory, self.config_store)
         with self.session_factory() as session:
             source = session.scalar(select(Source).where(Source.url == str(source_config.url)))
             if source is None:
                 raise ConfigurationError("source was not stored")
-            return self._serialize(source)
+            return self._serialize(source, [profile.id])
 
     def update(self, source_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
         with self.session_factory() as session:
@@ -79,7 +99,20 @@ class SourceService:
         disabled = set(current.disabled_sources)
         if not custom_sources:
             disabled.add(old_name)
-        self.config_store.update({"sources": next_sources, "disabled_sources": sorted(disabled)})
+        catalog = self.config_store.catalog_names()
+        profiles = current.profiles
+        if source_config.name != old_name:
+            profiles = [
+                with_source(without_source(item, old_name, catalog), source_config.name, catalog)
+                if belongs(item, old_name, catalog)
+                else item
+                for item in profiles
+            ]
+        save_profiles(
+            self.config_store,
+            profiles,
+            {"sources": next_sources, "disabled_sources": sorted(disabled)},
+        )
         with self.session_factory() as session:
             source = session.get(Source, source_id)
             if source is None:
@@ -91,8 +124,8 @@ class SourceService:
             source.weight = source_config.weight
             source.enabled = source_config.enabled
             session.commit()
-            session.refresh(source)
-            return self._serialize(source)
+        seed_sources(self.session_factory, self.config_store)
+        return next((item for item in self.list() if item["id"] == source_id), None)
 
     def delete(self, source_id: int) -> bool:
         current = self.config_store.current()
@@ -110,7 +143,20 @@ class SourceService:
         disabled = set(current.disabled_sources)
         if not any(str(item.url) == source_url for item in current.sources):
             disabled.add(source_name)
-        self.config_store.update({"sources": remaining, "disabled_sources": sorted(disabled)})
+        profiles = [
+            item.model_copy(
+                update={
+                    "sources": [name for name in item.sources if name != source_name],
+                    "without": [name for name in item.without if name != source_name],
+                }
+            )
+            for item in current.profiles
+        ]
+        save_profiles(
+            self.config_store,
+            profiles,
+            {"sources": remaining, "disabled_sources": sorted(disabled)},
+        )
         images: list[Path] = []
         with self.session_factory() as session:
             source = session.get(Source, source_id)
@@ -118,7 +164,7 @@ class SourceService:
                 return False
             articles = session.scalars(select(Article).where(Article.source_id == source_id)).all()
             for article in articles:
-                if article.saved or article.favorite or article.notes or article.highlights:
+                if article.saved or article.notes or article.highlights:
                     article.source_id = None
                     continue
                 for image in article.images:
@@ -133,8 +179,9 @@ class SourceService:
         return True
 
     @staticmethod
-    def _serialize(source: Source) -> dict[str, Any]:
+    def _serialize(source: Source, profiles: builtins.list[str]) -> dict[str, Any]:
         return {
+            "profiles": profiles,
             "id": source.id,
             "name": source.name,
             "url": source.url,

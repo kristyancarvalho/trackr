@@ -17,7 +17,7 @@ from trackr.ai.providers import parse_score, provider_status, resolve_key
 from trackr.ai.secrets import KeyStore
 from trackr.articles.filters import ArticleFilters
 from trackr.articles.service import list_articles, update_article
-from trackr.config.models import AppConfig, TagConfig
+from trackr.config.models import AppConfig, ProfileConfig, TagConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import AIUsage, Article, Base, Source
 from trackr.feeds.collector import decode_page, matches_summary
@@ -235,7 +235,9 @@ class RegressionTests(unittest.TestCase):
                     )
                 )
             session.commit()
-        rank_articles(factory, AppConfig(tags=[TagConfig(name="none", keywords=[])]), now)
+        tags = [TagConfig(name="none", keywords=[])]
+        profile = ProfileConfig(id="linux", name="Linux", tags=tags)
+        rank_articles(factory, AppConfig(profiles=[profile]), now)
         with factory() as session:
             self.assertEqual(list(session.scalars(select(Article.score))), [12, 12])
 
