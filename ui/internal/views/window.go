@@ -35,6 +35,7 @@ type Window struct {
 	panelView      *adw.OverlaySplitView
 	status         *gtk.Label
 	sidebar        sidebar
+	profiles       profileState
 	articleList    articleList
 	reader         reader
 	panel          panel
@@ -57,6 +58,7 @@ func NewWindow(application *adw.Application, settings config.Settings, loadError
 		articleList:   articleList{filter: newFilter()},
 		look:          newLook(),
 		thumbnails:    newThumbnails(),
+		profiles:      profileState{active: config.LoadProfile()},
 	}
 	if loadError != nil {
 		settings = config.Settings{}

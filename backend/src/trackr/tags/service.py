@@ -9,52 +9,66 @@ from sqlalchemy.orm import Session, sessionmaker
 from trackr.config.models import TagConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import Tag
+from trackr.profiles.config import find_profile, replace_profile
 
 
-def upsert_tag(session_factory: sessionmaker[Session], tag_config: TagConfig) -> Tag:
+def upsert_tag(
+    session_factory: sessionmaker[Session], profile_id: str, tag_config: TagConfig
+) -> None:
     with session_factory() as session:
-        tag = session.scalar(select(Tag).where(Tag.name == tag_config.name))
+        tag = session.scalar(
+            select(Tag).where(Tag.profile == profile_id, Tag.name == tag_config.name)
+        )
         if tag is None:
-            tag = Tag(name=tag_config.name, keywords=json.dumps(tag_config.keywords))
+            tag = Tag(profile=profile_id, name=tag_config.name)
             session.add(tag)
-        else:
-            tag.keywords = json.dumps(tag_config.keywords)
+        tag.keywords = json.dumps(tag_config.keywords)
         session.commit()
-        session.refresh(tag)
-        return tag
 
 
-def list_tags(session_factory: sessionmaker[Session]) -> list[dict[str, Any]]:
+def list_tags(
+    session_factory: sessionmaker[Session], profile_id: str | None = None
+) -> list[dict[str, Any]]:
+    statement = select(Tag).order_by(Tag.name)
+    if profile_id is not None:
+        statement = statement.where(Tag.profile == profile_id)
     with session_factory() as session:
-        tags = session.scalars(select(Tag).order_by(Tag.name)).all()
         return [
             {
                 "id": tag.id,
+                "profile": tag.profile,
                 "name": tag.name,
                 "keywords": json.loads(tag.keywords),
                 "article_count": len(tag.article_links),
             }
-            for tag in tags
+            for tag in session.scalars(statement)
         ]
 
 
-def persist_tags(config_store: ConfigStore, tags: list[TagConfig]) -> None:
-    config_store.update({"tags": [tag.model_dump(mode="json") for tag in tags]})
+def persist_tags(config_store: ConfigStore, profile_id: str, tags: list[TagConfig]) -> None:
+    profile = find_profile(config_store.current(), profile_id)
+    replace_profile(config_store, profile.model_copy(update={"tags": tags}))
+
+
+def find_tag(
+    session_factory: sessionmaker[Session], profile_id: str, name: str
+) -> dict[str, Any]:
+    return next(tag for tag in list_tags(session_factory, profile_id) if tag["name"] == name)
 
 
 def create_tag(
-    session_factory: sessionmaker[Session], config_store: ConfigStore, value: dict[str, Any]
+    session_factory: sessionmaker[Session],
+    config_store: ConfigStore,
+    value: dict[str, Any],
+    profile_id: str | None = None,
 ) -> dict[str, Any]:
     tag_config = TagConfig.model_validate(value)
-    tags = [
-        tag
-        for tag in config_store.current().tags
-        if tag.name.casefold() != tag_config.name.casefold()
-    ]
+    profile = find_profile(config_store.current(), profile_id)
+    tags = [tag for tag in profile.tags if tag.name.casefold() != tag_config.name.casefold()]
     tags.append(tag_config)
-    persist_tags(config_store, tags)
-    upsert_tag(session_factory, tag_config)
-    return next(tag for tag in list_tags(session_factory) if tag["name"] == tag_config.name)
+    persist_tags(config_store, profile.id, tags)
+    upsert_tag(session_factory, profile.id, tag_config)
+    return find_tag(session_factory, profile.id, tag_config.name)
 
 
 def update_tag(
@@ -63,11 +77,11 @@ def update_tag(
     tag_id: int,
     changes: dict[str, Any],
 ) -> dict[str, Any] | None:
-    current_tags = config_store.current().tags
     with session_factory() as session:
         tag = session.get(Tag, tag_id)
         if tag is None:
             return None
+        profile_id = tag.profile
         old_name = tag.name
         tag_config = TagConfig.model_validate(
             {
@@ -75,9 +89,10 @@ def update_tag(
                 "keywords": changes.get("keywords", json.loads(tag.keywords)),
             }
         )
-    tags = [item for item in current_tags if item.name != old_name]
+    profile = find_profile(config_store.current(), profile_id)
+    tags = [item for item in profile.tags if item.name != old_name]
     tags.append(tag_config)
-    persist_tags(config_store, tags)
+    persist_tags(config_store, profile_id, tags)
     with session_factory() as session:
         updated = session.get(Tag, tag_id)
         if updated is None:
@@ -85,11 +100,7 @@ def update_tag(
         updated.name = tag_config.name
         updated.keywords = json.dumps(tag_config.keywords)
         session.commit()
-    return next(
-        tag
-        for tag in list_tags(session_factory)
-        if tag["id"] == tag_id or tag["name"] == tag_config.name
-    )
+    return find_tag(session_factory, profile_id, tag_config.name)
 
 
 def delete_tag(
@@ -99,9 +110,10 @@ def delete_tag(
         tag = session.get(Tag, tag_id)
         if tag is None:
             return False
-        name = tag.name
-    tags = [item for item in config_store.current().tags if item.name != name]
-    persist_tags(config_store, tags)
+        profile_id, name = tag.profile, tag.name
+    profile = config_store.current().profile(profile_id)
+    if profile is not None:
+        persist_tags(config_store, profile_id, [item for item in profile.tags if item.name != name])
     with session_factory() as session:
         tag = session.get(Tag, tag_id)
         if tag is None:

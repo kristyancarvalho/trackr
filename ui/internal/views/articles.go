@@ -19,6 +19,7 @@ type articleList struct {
 	rows     *gtk.ListBox
 	more     *gtk.Button
 	empty    *gtk.Label
+	addFeeds *gtk.Button
 	filter   filter
 	items    []api.Article
 	titles   map[int]*gtk.Label
@@ -50,6 +51,11 @@ func (view *Window) buildArticleList() gtk.Widgetter {
 	view.articleList.empty = label("", dimClass)
 	view.articleList.empty.SetVisible(false)
 	box.Append(view.articleList.empty)
+	view.articleList.addFeeds = view.labelButton("list-add-symbolic", "add_feeds")
+	view.articleList.addFeeds.SetHAlign(gtk.AlignStart)
+	view.articleList.addFeeds.ConnectClicked(func() { view.openPreferences(sourcesPage) })
+	view.articleList.addFeeds.SetVisible(false)
+	box.Append(view.articleList.addFeeds)
 	view.articleList.rows = gtk.NewListBox()
 	view.articleList.rows.SetSelectionMode(gtk.SelectionSingle)
 	view.articleList.rows.AddCSSClass("article-list")
@@ -107,6 +113,7 @@ func (view *Window) load(appendPage bool) {
 	view.articleList.revision++
 	revision := view.articleList.revision
 	query := view.articleList.filter.query
+	query.Profile = view.profiles.active
 	query.Search = view.articleList.search.Text()
 	query.Cursor = view.articleList.cursor
 	view.status.SetText(view.text("loading"))
@@ -132,14 +139,22 @@ func (view *Window) showPage(page api.ArticlePage, appendPage bool) {
 	}
 	view.articleList.cursor = page.NextCursor
 	view.articleList.more.SetVisible(page.NextCursor != "")
-	view.articleList.empty.SetText(view.text("no_articles"))
-	view.articleList.empty.SetVisible(len(view.articleList.items) == 0)
+	view.showEmptyState()
 	if !view.articleList.focused {
 		view.articleList.focused = view.focusList()
 	}
 	view.showListTitle()
 	view.articleList.count.SetText(itoa(len(view.articleList.items)) + pick(page.NextCursor != "", "+", ""))
 	view.status.SetText("")
+}
+
+func (view *Window) showEmptyState() {
+	profile, known := view.activeProfile()
+	withoutFeeds := known && profile.SourceCount == 0
+	empty := len(view.articleList.items) == 0
+	view.articleList.empty.SetText(view.text(pick(withoutFeeds, "empty_profile", "no_articles")))
+	view.articleList.empty.SetVisible(empty)
+	view.articleList.addFeeds.SetVisible(empty && withoutFeeds)
 }
 
 func (view *Window) focusList() bool {
@@ -212,9 +227,6 @@ func (view *Window) articleDetails(article api.Article) gtk.Widgetter {
 	line.Append(details)
 	if article.Saved {
 		line.Append(gtk.NewImageFromIconName("user-bookmarks-symbolic"))
-	}
-	if article.Favorite {
-		line.Append(gtk.NewImageFromIconName("starred-symbolic"))
 	}
 	return line
 }

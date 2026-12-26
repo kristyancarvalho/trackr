@@ -1,7 +1,7 @@
 pkgname=trackr
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc='GTK4 reader for Linux and open source news, with AI translation and summaries'
+pkgdesc='Self-hosted GTK4 news reader for the subjects you follow, with AI translation'
 arch=('x86_64' 'aarch64')
 url='https://github.com/kristyancarvalho/trackr'
 license=('GPL-3.0-only')

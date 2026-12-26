@@ -5,11 +5,11 @@ class ArticleFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     q: str | None = None
+    profile: str | None = None
     tag: str | None = None
     source: int | None = None
     language: str | None = None
     saved: bool | None = None
-    favorite: bool | None = None
     unread: bool | None = None
     annotated: bool | None = None
     history: bool | None = None
@@ -19,9 +19,13 @@ class ArticleFilters(BaseModel):
     default_min_score: int = Field(default=0, exclude=True)
 
     @property
+    def keeps_orphans(self) -> bool:
+        return bool(self.saved or self.annotated or self.history)
+
+    @property
     def threshold(self) -> int:
         if self.min_score is not None:
             return self.min_score
-        if self.saved or self.favorite or self.annotated or self.history:
+        if self.keeps_orphans:
             return 0
         return self.default_min_score

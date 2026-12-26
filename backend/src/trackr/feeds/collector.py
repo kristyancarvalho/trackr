@@ -17,7 +17,7 @@ from trafilatura.utils import decode_file
 
 from trackr.config.models import AppConfig, SourceConfig
 from trackr.config.store import ConfigStore
-from trackr.db.models import Article, PurgedUrl, Source
+from trackr.db.models import Article, ProfileSource, PurgedUrl, Source
 from trackr.feeds.canonical import canonicalize_url, url_hash
 from trackr.feeds.content import code_languages
 from trackr.feeds.document import Document, plain_text, render_document
@@ -30,6 +30,7 @@ from trackr.feeds.parser import (
     sanitize_html,
 )
 from trackr.media.cache import ImageCache
+from trackr.profiles.membership import sync_membership
 
 logger = logging.getLogger("trackr.feeds")
 FULL_TEXT_THRESHOLD = 1500
@@ -87,6 +88,8 @@ def seed_sources(session_factory: sessionmaker[Session], config_store: ConfigSto
         for source in session.scalars(select(Source)):
             if source.name not in configured_names:
                 source.enabled = False
+        session.flush()
+        sync_membership(session, config_store.current(), config_store.catalog_names())
         session.commit()
     return created
 
@@ -139,7 +142,12 @@ class FeedCollector:
         if self.fetcher is None:
             self.fetcher = SafeFetcher(timeout_seconds=config.collection.timeout_seconds)
         with self.session_factory() as session:
-            source_rows = session.scalars(select(Source).where(Source.enabled.is_(True))).all()
+            source_rows = session.scalars(
+                select(Source).where(
+                    Source.enabled.is_(True),
+                    Source.id.in_(select(ProfileSource.source_id)),
+                )
+            ).all()
             snapshots = [
                 SourceSnapshot(
                     id=source.id,

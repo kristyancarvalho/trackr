@@ -34,7 +34,7 @@ class PurgeService:
             ).all()
             deleted_articles = 0
             for article in expired:
-                if article.saved or article.favorite or article.notes or article.highlights:
+                if article.saved or article.notes or article.highlights:
                     continue
                 for image in article.images:
                     files.append(self._resolve_media_path(image.file_path))

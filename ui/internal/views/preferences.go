@@ -3,6 +3,8 @@ package views
 import (
 	"context"
 	"errors"
+	"fmt"
+	"html"
 	"slices"
 	"strings"
 
@@ -11,7 +13,10 @@ import (
 	"github.com/kristyancarvalho/trackr/ui/internal/api"
 )
 
-const aiPage = "ai"
+const (
+	aiPage      = "ai"
+	sourcesPage = "sources"
+)
 
 var interfaceLanguages = []string{"system", "en", "pt-BR"}
 
@@ -20,6 +25,7 @@ type preferences struct {
 	sources   []api.Source
 	providers []api.Provider
 	tags      []api.Tag
+	profiles  []api.Profile
 }
 
 func (view *Window) openPreferences(page string) {
@@ -27,8 +33,9 @@ func (view *Window) openPreferences(page string) {
 		view.showServerDialog()
 		return
 	}
+	profile := view.profiles.active
 	go func() {
-		data, err := view.fetchPreferences(context.Background())
+		data, err := view.fetchPreferences(context.Background(), profile)
 		onMain(func() {
 			if err != nil {
 				view.showError(err)
@@ -40,17 +47,19 @@ func (view *Window) openPreferences(page string) {
 	}()
 }
 
-func (view *Window) fetchPreferences(ctx context.Context) (preferences, error) {
+func (view *Window) fetchPreferences(ctx context.Context, profile string) (preferences, error) {
 	var result preferences
-	var failures [4]error
+	var failures [5]error
 	result.settings, failures[0] = view.client.Config(ctx)
 	result.sources, failures[1] = view.client.Sources(ctx)
 	result.providers, failures[2] = view.client.Providers(ctx)
-	result.tags, failures[3] = view.client.Tags(ctx)
+	result.tags, failures[3] = view.client.Tags(ctx, profile)
+	result.profiles, failures[4] = view.client.Profiles(ctx)
 	return result, errors.Join(failures[:]...)
 }
 
 func (view *Window) showPreferences(data preferences, initial string) {
+	view.showProfiles(data.profiles)
 	dialog := adw.NewPreferencesDialog()
 	dialog.SetTitle(view.text("preferences"))
 	dialog.SetContentWidth(640)
@@ -62,16 +71,22 @@ func (view *Window) showPreferences(data preferences, initial string) {
 	general.Add(view.collectionGroup(data.settings))
 	ai := view.preferencesPage("ai", "applications-science-symbolic")
 	view.fillAIPage(dialog, ai, data)
-	sources := view.preferencesPage("sources", "network-server-symbolic")
+	profiles := view.preferencesPage(profilesPage, "system-users-symbolic")
+	for _, group := range view.profilesGroups(dialog) {
+		profiles.Add(group)
+	}
+	sources := view.preferencesPage(sourcesPage, "network-server-symbolic")
 	sources.Add(view.addSourceGroup(dialog))
+	sources.Add(view.importGroup(dialog))
 	sources.Add(view.sourceGroup(data.sources))
 	tags := view.preferencesPage("tags", "bookmark-new-symbolic")
 	tags.Add(view.tagGroup(dialog, data.tags))
-	for _, page := range []*adw.PreferencesPage{general, ai, sources, tags, view.serverPage(dialog)} {
+	for _, page := range []*adw.PreferencesPage{general, profiles, sources, tags, ai, view.serverPage(dialog)} {
 		dialog.Add(page)
 	}
-	if initial == aiPage {
-		dialog.SetVisiblePage(ai)
+	named := map[string]*adw.PreferencesPage{aiPage: ai, profilesPage: profiles, sourcesPage: sources}
+	if page, found := named[initial]; found {
+		dialog.SetVisiblePage(page)
 	}
 	dialog.Present(&view.window.Window)
 }
@@ -197,10 +212,17 @@ func (view *Window) collectionGroup(settings map[string]any) *adw.PreferencesGro
 
 func (view *Window) sourceGroup(sources []api.Source) *adw.PreferencesGroup {
 	group := view.preferencesGroup("filter_sources")
+	view.describeProfile(group, "sources_of")
 	for _, source := range sources {
 		group.Add(view.sourceRow(source))
 	}
 	return group
+}
+
+func (view *Window) describeProfile(group *adw.PreferencesGroup, key string) {
+	if profile, known := view.activeProfile(); known {
+		group.SetDescription(html.EscapeString(fmt.Sprintf(view.text(key), profile.Name)))
+	}
 }
 
 func (view *Window) addSourceGroup(dialog *adw.PreferencesDialog) *adw.PreferencesGroup {
@@ -212,13 +234,15 @@ func (view *Window) addSourceGroup(dialog *adw.PreferencesDialog) *adw.Preferenc
 	add := view.dialogButton("list-add-symbolic", "add_source")
 	add.ConnectClicked(func() {
 		fields := [4]string{value(name), value(address), value(language), value(category)}
+		profile := view.profiles.active
 		view.perform(func(ctx context.Context) error {
-			_, err := view.client.CreateSource(ctx, fields[0], fields[1], fields[2], fields[3])
+			_, err := view.client.CreateSource(ctx, profile, fields[0], fields[1], fields[2], fields[3])
 			return err
 		}, func() {
 			dialog.Close()
-			view.refreshSources()
+			view.refreshProfiles(nil)
 			view.toast(view.text("source_saved"))
+			view.collect()
 		})
 	})
 	for _, row := range []*adw.EntryRow{name, address, language, category} {
@@ -244,14 +268,19 @@ func (view *Window) sourceRow(source api.Source) *adw.SwitchRow {
 	row.SetUseMarkup(false)
 	row.SetTitle(source.Name)
 	row.SetSubtitle(languageName(source.Language))
-	row.SetActive(source.Enabled)
+	profile := view.profiles.active
+	row.SetActive(source.Enabled && slices.Contains(source.Profiles, profile))
 	row.Object.NotifyProperty("active", func() {
-		enabled := row.Active()
+		member := row.Active()
 		view.perform(func(ctx context.Context) error {
-			_, err := view.client.PatchSource(ctx, source.ID, enabled)
-			return err
+			if member && !source.Enabled {
+				if _, err := view.client.PatchSource(ctx, source.ID, true); err != nil {
+					return err
+				}
+			}
+			return view.client.SetProfileSource(ctx, profile, source.ID, member)
 		}, func() {
-			view.refreshSources()
+			view.refreshProfiles(nil)
 			view.reload()
 		})
 	})
@@ -261,6 +290,7 @@ func (view *Window) sourceRow(source api.Source) *adw.SwitchRow {
 func (view *Window) tagGroup(dialog *adw.PreferencesDialog, tags []api.Tag) *adw.PreferencesGroup {
 	group := view.preferencesGroup("tags")
 	group.SetHeaderSuffix(view.dialogHelp("help_tags"))
+	view.describeProfile(group, "tags_of")
 	for _, tag := range tags {
 		view.addTagEditor(group, tag)
 	}
@@ -269,8 +299,9 @@ func (view *Window) tagGroup(dialog *adw.PreferencesDialog, tags []api.Tag) *adw
 	add := view.dialogButton("list-add-symbolic", "add_tag")
 	add.ConnectClicked(func() {
 		title, words := value(name), splitKeywords(keywords.Text())
+		profile := view.profiles.active
 		view.perform(func(ctx context.Context) error {
-			_, err := view.client.CreateTag(ctx, title, words)
+			_, err := view.client.CreateTag(ctx, profile, title, words)
 			return err
 		}, func() {
 			dialog.Close()

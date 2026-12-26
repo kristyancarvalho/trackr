@@ -31,6 +31,8 @@ The wordmark is set in Space Grotesk Bold, under the SIL Open Font License.
 
 Curious, direct and light. Short sentences, no hype.
 
+Tagline: "A self-hosted news reader for the subjects you follow." Linux and open source are the starting profile, not the limit.
+
 ## Usage
 
 - Write the name in lowercase.
