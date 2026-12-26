@@ -221,7 +221,7 @@ func (view *Window) sourceGroup(sources []api.Source) *adw.PreferencesGroup {
 
 func (view *Window) describeProfile(group *adw.PreferencesGroup, key string) {
 	if profile, known := view.activeProfile(); known {
-		group.SetDescription(html.EscapeString(fmt.Sprintf(view.text(key), profile.Name)))
+		group.SetDescription(html.EscapeString(fmt.Sprintf(view.text(key), view.profileName(profile))))
 	}
 }
 

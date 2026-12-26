@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	profilesPage = "profiles"
-	maximumOPML  = 1_000_000
+	profilesPage       = "profiles"
+	maximumOPML        = 1_000_000
+	defaultProfileID   = "technology"
+	defaultProfileName = "Technology"
 )
 
 type profileState struct {
@@ -40,11 +42,19 @@ func (view *Window) buildProfileSelector() gtk.Widgetter {
 		}
 	})
 	view.profiles.selector = selector
+	view.localize(func() { view.showProfiles(view.profiles.items) })
 	manage := view.iconButton("list-add-symbolic", "manage_profiles")
 	manage.ConnectClicked(func() { view.openPreferences(profilesPage) })
 	row.Append(selector)
 	row.Append(manage)
 	return row
+}
+
+func (view *Window) profileName(profile api.Profile) string {
+	if profile.ID == defaultProfileID && profile.Name == defaultProfileName {
+		return view.text("default_profile")
+	}
+	return profile.Name
 }
 
 func (view *Window) activeProfile() (api.Profile, bool) {
@@ -63,7 +73,7 @@ func (view *Window) showProfiles(profiles []api.Profile) {
 	view.profiles.items = profiles
 	names := make([]string, len(profiles))
 	for index, profile := range profiles {
-		names[index] = profile.Name
+		names[index] = view.profileName(profile)
 	}
 	view.profiles.switching = true
 	if !slices.Equal(view.profiles.names, names) {
@@ -171,9 +181,10 @@ func (view *Window) createProfile(dialog *adw.PreferencesDialog, name string) {
 func (view *Window) profileRow(dialog *adw.PreferencesDialog, profile api.Profile) *adw.ExpanderRow {
 	row := adw.NewExpanderRow()
 	row.SetUseMarkup(false)
-	row.SetTitle(profile.Name)
+	shown := view.profileName(profile)
+	row.SetTitle(shown)
 	row.SetSubtitle(fmt.Sprintf(view.text("profile_summary"), profile.SourceCount, profile.TagCount))
-	name := preferenceEntry(view.text("profile_name"), profile.Name)
+	name := preferenceEntry(view.text("profile_name"), shown)
 	row.AddRow(name)
 
 	save := gtk.NewButtonFromIconName("object-select-symbolic")
@@ -182,10 +193,14 @@ func (view *Window) profileRow(dialog *adw.PreferencesDialog, profile api.Profil
 	save.SetTooltipText(view.text("save"))
 	save.ConnectClicked(func() {
 		title := value(name)
+		if title == shown {
+			return
+		}
 		view.perform(func(ctx context.Context) error {
 			_, err := view.client.RenameProfile(ctx, profile.ID, title)
 			return err
 		}, func() {
+			shown = title
 			row.SetTitle(title)
 			view.refreshProfiles(nil)
 		})
@@ -203,7 +218,7 @@ func (view *Window) profileRow(dialog *adw.PreferencesDialog, profile api.Profil
 }
 
 func (view *Window) confirmDeletion(dialog *adw.PreferencesDialog, profile api.Profile) {
-	alert := adw.NewAlertDialog(view.text("delete_profile"), fmt.Sprintf(view.text("delete_profile_body"), profile.Name))
+	alert := adw.NewAlertDialog(view.text("delete_profile"), fmt.Sprintf(view.text("delete_profile_body"), view.profileName(profile)))
 	alert.AddResponse("cancel", view.text("cancel"))
 	alert.AddResponse("delete", view.text("delete_profile"))
 	alert.SetResponseAppearance("delete", adw.ResponseDestructive)

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from trackr.api.app import app, config_store
+from trackr.config.models import upgrade_document
 from trackr.config.store import ConfigStore
 from trackr.db.models import Article
 from trackr.profiles.opml import OpmlError, parse_opml
@@ -100,7 +101,7 @@ class MigrationTests(unittest.TestCase):
 
 
 class ConfigUpgradeTests(unittest.TestCase):
-    def test_old_configuration_becomes_the_linux_profile(self) -> None:
+    def test_old_configuration_becomes_the_default_profile(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "trackr.toml"
             path.write_text(LEGACY_CONFIG, encoding="utf-8")
@@ -108,13 +109,30 @@ class ConfigUpgradeTests(unittest.TestCase):
             written = tomllib.loads(path.read_text(encoding="utf-8"))
             backup = path.with_name("trackr.toml.bak").read_text(encoding="utf-8")
         profile = config.profiles[0]
-        self.assertEqual((profile.id, profile.name, profile.catalog), ("linux", "Linux", True))
+        identity = (profile.id, profile.name, profile.catalog)
+        self.assertEqual(identity, ("technology", "Technology", True))
         self.assertEqual(profile.sources, ["Mine"])
         self.assertEqual([tag.name for tag in profile.tags], ["kernel"])
         self.assertEqual(config.ui.hidden_sidebar, ["history"])
         self.assertIn("profiles", written)
         self.assertNotIn("tags", written)
         self.assertEqual(backup, LEGACY_CONFIG)
+
+
+    def test_only_the_former_default_profile_is_renamed(self) -> None:
+        document = {
+            "profiles": [
+                {"id": "linux", "name": "Linux", "catalog": True},
+                {"id": "mine", "name": "Linux", "catalog": False},
+            ]
+        }
+        upgraded = upgrade_document(document)
+        self.assertEqual(
+            [(item["id"], item["name"]) for item in upgraded["profiles"]],
+            [("technology", "Technology"), ("mine", "Linux")],
+        )
+        own = {"profiles": [{"id": "linux", "name": "Linux", "catalog": False}]}
+        self.assertEqual(upgrade_document(own), own)
 
 
 class OpmlTests(unittest.TestCase):
@@ -173,10 +191,10 @@ class ProfileApiTests(unittest.TestCase):
         def titles(query: str) -> list[str]:
             return sorted(item["title"] for item in call("GET", f"/articles?{query}")["items"])
 
-        call("DELETE", "/profiles/linux", 409)
+        call("DELETE", "/profiles/technology", 409)
         games = call("POST", "/profiles", 201, json={"name": "Jogos Indie"})
         self.assertEqual((games["id"], games["source_count"]), ("jogos-indie", 0))
-        call("POST", "/profiles", 422, json={"name": "linux"})
+        call("POST", "/profiles", 422, json={"name": "technology"})
         unknown = {"name": "x", "url": "https://x.example", "profile": "n"}
         call("POST", "/sources", 404, json=unknown)
         imported = call(
@@ -190,7 +208,7 @@ class ProfileApiTests(unittest.TestCase):
         self.assertEqual(imported, {"added": 1, "reused": 1, "skipped": 0})
         sources = {item["name"]: item for item in call("GET", "/sources")}
         self.assertEqual(sources["Games"]["profiles"], ["jogos-indie"])
-        self.assertEqual(sources["Catalog feed"]["profiles"], ["jogos-indie", "linux"])
+        self.assertEqual(sources["Catalog feed"]["profiles"], ["jogos-indie", "technology"])
         with client.app.state.session_factory() as session:
             for index, name in enumerate(("Games", "Catalog feed")):
                 session.add(
@@ -211,24 +229,25 @@ class ProfileApiTests(unittest.TestCase):
             201,
             json={"name": "rogue", "keywords": ["roguelike"], "profile": "jogos-indie"},
         )
-        self.assertEqual(call("GET", "/tags?profile=linux"), [])
-        self.assertEqual(titles("profile=linux"), ["From Catalog feed"])
+        self.assertEqual(call("GET", "/tags?profile=technology"), [])
+        self.assertEqual(titles("profile=technology"), ["From Catalog feed"])
         self.assertEqual(titles("profile=jogos-indie"), ["From Catalog feed", "From Games"])
         self.assertEqual(len(titles("profile=jogos-indie&tag=rogue")), 2)
         games_id = sources["Games"]["id"]
         for item in call("GET", "/articles?profile=jogos-indie")["items"]:
             call("PATCH", f"/articles/{item['id']}", json={"saved": True})
-        self.assertEqual(titles("profile=linux&saved=true"), ["From Catalog feed"])
-        call("PUT", f"/profiles/linux/sources/{games_id}")
-        self.assertEqual(len(titles("profile=linux")), 2)
-        call("DELETE", f"/profiles/linux/sources/{games_id}")
-        self.assertEqual(titles("profile=linux"), ["From Catalog feed"])
+        self.assertEqual(titles("profile=technology&saved=true"), ["From Catalog feed"])
+        call("PUT", f"/profiles/technology/sources/{games_id}")
+        self.assertEqual(len(titles("profile=technology")), 2)
+        call("DELETE", f"/profiles/technology/sources/{games_id}")
+        self.assertEqual(titles("profile=technology"), ["From Catalog feed"])
         call("DELETE", "/profiles/jogos-indie")
-        self.assertEqual(titles("profile=linux&saved=true"), ["From Catalog feed", "From Games"])
-        self.assertEqual(titles("profile=linux"), ["From Catalog feed"])
+        saved = titles("profile=technology&saved=true")
+        self.assertEqual(saved, ["From Catalog feed", "From Games"])
+        self.assertEqual(titles("profile=technology"), ["From Catalog feed"])
         self.assertEqual(call("GET", "/tags"), [])
         call("POST", "/profiles", 201, json={"name": "Other"})
-        call("DELETE", "/profiles/linux")
+        call("DELETE", "/profiles/technology")
         self.assertEqual([item["id"] for item in call("GET", "/profiles")], ["other"])
         call("PATCH", "/profiles/other", json={"name": "Renamed"})
         call("PATCH", "/profiles/missing", 404, json={"name": "y"})

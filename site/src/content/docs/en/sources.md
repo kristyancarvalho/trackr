@@ -4,7 +4,7 @@ description: Choose what trackr follows.
 order: 3
 ---
 
-A **profile** is a subject you follow, with its own sources and tags. trackr starts with a Linux profile that follows a catalog of 67 feeds in 12 languages. Create other profiles at the top of the sidebar; the Linux one can be deleted once you have another.
+A **profile** is a subject you follow, with its own sources and tags. trackr starts with a Technology profile that follows a catalog of 67 feeds in 12 languages. Create other profiles at the top of the sidebar; it can be deleted once you have another.
 
 ## Add a feed
 

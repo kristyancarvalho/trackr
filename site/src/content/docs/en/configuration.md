@@ -29,8 +29,8 @@ provider = "openrouter"
 model = "vendor/model-name"
 
 [[profiles]]
-id = "linux"
-name = "Linux"
+id = "technology"
+name = "Technology"
 catalog = true
 
 [[profiles.tags]]

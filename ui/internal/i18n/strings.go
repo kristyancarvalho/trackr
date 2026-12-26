@@ -147,6 +147,7 @@ var messages = map[string][2]string{
 	"manage_profiles":        {"Manage profiles", "Gerenciar perfis"},
 	"new_profile":            {"New profile", "Novo perfil"},
 	"profile_name":           {"Profile name", "Nome do perfil"},
+	"default_profile":        {"Technology", "Tecnologia"},
 	"create_profile":         {"Create profile", "Criar perfil"},
 	"delete_profile":         {"Delete profile", "Apagar perfil"},
 	"delete_profile_body":    {"Delete the profile “%s” and its tags? Saved and annotated articles are kept and show up in every profile.", "Apagar o perfil “%s” e suas etiquetas? Os artigos salvos e anotados são mantidos e aparecem em todos os perfis."},
