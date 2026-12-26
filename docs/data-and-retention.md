@@ -5,7 +5,7 @@
 | Article | Kept |
 |---|---|
 | Regular | 7 days from the day it was collected |
-| Saved or favorite | Until you remove the mark |
+| Saved | Until you remove the mark |
 | With highlights or notes | Until you delete them |
 
 Purged URL hashes are kept for 90 days.
@@ -18,7 +18,11 @@ When a feed carries only a short excerpt, trackr downloads the article page to e
 
 ## History
 
-Opening an article adds it to History, newest first. History only lists articles still on the computer, so retention applies to it too: save or favorite an article to keep it.
+Opening an article adds it to History, newest first. History only lists articles still on the computer, so retention applies to it too: save an article to keep it.
+
+## Profiles
+
+Saved, annotated and history entries appear in the profiles that follow their source. If no profile follows it any more, because the source or the profile was deleted, they appear in every profile.
 
 ## Highlights and notes
 

@@ -1,32 +1,35 @@
 ---
-title: Fontes e etiquetas
+title: Perfis, fontes e etiquetas
 description: Escolha o que o trackr acompanha.
 order: 3
 ---
 
-O trackr vem com um catálogo de 67 feeds em 12 idiomas: sites de notícias, kernel, distribuições, ambientes gráficos, fundações, projetos e segurança. Você pode desativar qualquer um e adicionar os seus.
+Um **perfil** é um assunto que você acompanha, com suas próprias fontes e etiquetas. O trackr começa com o perfil Linux, que segue um catálogo de 67 feeds em 12 idiomas. Crie outros perfis no topo da barra lateral; o de Linux pode ser apagado quando houver outro.
 
 ## Adicionar um feed
 
-Use Preferências, Fontes, ou escreva no `trackr.toml`:
+Use Preferências, Fontes: adicione um endereço, ligue uma fonte que você já tem ou importe o arquivo OPML exportado por outro leitor. No `trackr.toml`, cite a fonte no perfil:
 
 ```toml
+[[profiles]]
+id = "ciencia"
+name = "Ciência"
+sources = ["Feed espacial"]
+
 [[sources]]
-name = "Meu blog"
+name = "Feed espacial"
 url = "https://example.org/feed.xml"
 language = "pt"
-category = "news"
-weight = 1.0
 ```
 
 ## Acompanhar um assunto
 
-As etiquetas casam palavras inteiras, sem diferenciar maiúsculas:
+As etiquetas pertencem a um perfil e casam palavras inteiras, sem diferenciar maiúsculas:
 
 ```toml
-[[tags]]
-name = "wayland"
-keywords = ["wayland", "compositor"]
+[[profiles.tags]]
+name = "marte"
+keywords = ["marte", "rover"]
 ```
 
 ## Relevância

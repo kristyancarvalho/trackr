@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=trackr.
-Comment=Read Linux and open source news
+Comment=Follow the news on the subjects you care about
 Exec=trackr
 Icon=io.github.kristyancarvalho.trackr
 Terminal=false
