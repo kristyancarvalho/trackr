@@ -4,12 +4,13 @@ import json
 import re
 from collections import defaultdict, deque
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from itertools import combinations
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from trackr.config.models import AppConfig, ProfileConfig, TagConfig
@@ -21,6 +22,16 @@ WORD_EDGE = re.compile(r"[a-z0-9]")
 TITLE_MATCH = 0.82
 TITLE_WINDOW = 300
 MAX_LINK_GROUP = 5
+BATCH_SIZE = 200
+
+
+@dataclass(frozen=True)
+class Candidate:
+    id: int
+    source_id: int | None
+    language: str
+    title: str
+    links: frozenset[str]
 
 
 def calculate_score(
@@ -70,26 +81,26 @@ def matches_keyword(content: str, keyword: str) -> bool:
     return re.search(f"{start}{re.escape(needle)}{end}", content) is not None
 
 
-def article_links(article: Article) -> set[str]:
-    links = {article.canonical_url}
-    for value in LINK_PATTERN.findall(article.html or ""):
+def article_links(canonical_url: str, markup: str) -> frozenset[str]:
+    links = {canonical_url}
+    for value in LINK_PATTERN.findall(markup):
         try:
             canonical = canonicalize_url(value)
         except ValueError:
             continue
         if urlsplit(canonical).path != "/":
             links.add(canonical)
-    return links
+    return frozenset(links)
 
 
-def repeated_sources(articles: Sequence[Article]) -> dict[int, set[int]]:
+def repeated_sources(articles: Sequence[Candidate]) -> dict[int, set[int]]:
     matches: dict[int, set[int]] = defaultdict(set)
     add_title_matches(articles, matches)
     add_link_matches(articles, matches)
     return matches
 
 
-def record_match(matches: dict[int, set[int]], first: Article, second: Article) -> None:
+def record_match(matches: dict[int, set[int]], first: Candidate, second: Candidate) -> None:
     if first.source_id is None or second.source_id is None:
         return
     if first.source_id != second.source_id:
@@ -97,8 +108,8 @@ def record_match(matches: dict[int, set[int]], first: Article, second: Article) 
         matches[second.id].add(first.source_id)
 
 
-def add_title_matches(articles: Sequence[Article], matches: dict[int, set[int]]) -> None:
-    recent: dict[str, deque[Article]] = defaultdict(lambda: deque(maxlen=TITLE_WINDOW))
+def add_title_matches(articles: Sequence[Candidate], matches: dict[int, set[int]]) -> None:
+    recent: dict[str, deque[Candidate]] = defaultdict(lambda: deque(maxlen=TITLE_WINDOW))
     for article in articles:
         candidates = recent[article.language.casefold()]
         for peer in candidates:
@@ -107,10 +118,10 @@ def add_title_matches(articles: Sequence[Article], matches: dict[int, set[int]])
         candidates.append(article)
 
 
-def add_link_matches(articles: Sequence[Article], matches: dict[int, set[int]]) -> None:
-    by_link: dict[str, list[Article]] = defaultdict(list)
+def add_link_matches(articles: Sequence[Candidate], matches: dict[int, set[int]]) -> None:
+    by_link: dict[str, list[Candidate]] = defaultdict(list)
     for article in articles:
-        for link in article_links(article):
+        for link in article.links:
             by_link[link].append(article)
     for group in by_link.values():
         if len(group) <= MAX_LINK_GROUP:
@@ -152,39 +163,82 @@ def rank_articles(
     current_time = now or datetime.now(UTC)
     cutoff = current_time - timedelta(days=config.retention.days)
     with session_factory() as session:
-        rows = session.execute(
-            select(Article, Source.weight)
-            .outerjoin(Source, Article.source_id == Source.id)
-            .where(Article.collected_at >= cutoff)
-            .order_by(Article.published_at.desc(), Article.id.asc())
-        ).all()
-        repetitions = repeated_sources([article for article, _ in rows])
-        tags = sync_tags(session, config)
+        candidates = load_candidates(session, cutoff)
+        repetitions = repeated_sources(candidates)
+        identifiers = [candidate.id for candidate in candidates]
+        candidates.clear()
+        tags = {key: tag.id for key, tag in sync_tags(session, config).items()}
         followed = source_profiles(session, config)
         reranked = set(
             session.scalars(select(AIUsage.article_id).where(AIUsage.operation == "rerank"))
         )
-        for article, source_weight in rows:
-            scores: list[int] = []
-            matched: list[tuple[str, str]] = []
-            profiles: list[ProfileConfig | None] = [*followed.get(article.source_id or 0, [])]
-            for profile in profiles or [None]:
-                score, names = calculate_score(
-                    article.title,
-                    article.text,
-                    source_weight or 0.0,
-                    profile.tags if profile else (),
-                    len(repetitions.get(article.id, ())),
-                    article.published_at,
-                    current_time,
+        for start in range(0, len(identifiers), BATCH_SIZE):
+            batch = identifiers[start : start + BATCH_SIZE]
+            rows = session.execute(
+                select(
+                    Article.id,
+                    Article.source_id,
+                    Article.title,
+                    Article.text,
+                    Article.published_at,
+                    Source.weight,
                 )
-                scores.append(score)
-                if profile:
-                    matched.extend((profile.id, name) for name in names)
-            if article.id not in reranked:
-                article.score = max(scores)
-            article.tag_links.clear()
-            session.flush()
-            article.tag_links.extend(ArticleTag(tag=tags[key]) for key in matched)
+                .outerjoin(Source, Article.source_id == Source.id)
+                .where(Article.id.in_(batch))
+            ).all()
+            scored: list[dict[str, int]] = []
+            links: list[dict[str, int]] = []
+            for row in rows:
+                scores: list[int] = []
+                profiles: list[ProfileConfig | None] = [*followed.get(row.source_id or 0, [])]
+                for profile in profiles or [None]:
+                    score, names = calculate_score(
+                        row.title,
+                        row.text,
+                        row.weight or 0.0,
+                        profile.tags if profile else (),
+                        len(repetitions.get(row.id, ())),
+                        row.published_at,
+                        current_time,
+                    )
+                    scores.append(score)
+                    if profile:
+                        links.extend(
+                            {"article_id": row.id, "tag_id": tags[(profile.id, name)]}
+                            for name in names
+                        )
+                if row.id not in reranked:
+                    scored.append({"id": row.id, "score": max(scores)})
+            if scored:
+                session.execute(update(Article), scored)
+            session.execute(delete(ArticleTag).where(ArticleTag.article_id.in_(batch)))
+            if links:
+                session.execute(insert(ArticleTag), links)
         session.commit()
-        return len(rows)
+        return len(identifiers)
+
+
+def load_candidates(session: Session, cutoff: datetime) -> list[Candidate]:
+    rows = session.execute(
+        select(
+            Article.id,
+            Article.source_id,
+            Article.language,
+            Article.title,
+            Article.canonical_url,
+            Article.html,
+        )
+        .where(Article.collected_at >= cutoff)
+        .order_by(Article.published_at.desc(), Article.id.asc())
+        .execution_options(yield_per=BATCH_SIZE)
+    )
+    return [
+        Candidate(
+            row.id,
+            row.source_id,
+            row.language,
+            row.title,
+            article_links(row.canonical_url, row.html or ""),
+        )
+        for row in rows
+    ]

@@ -45,6 +45,7 @@ load_environment() {
   export TRACKR_DEFAULT_SOURCES_PATH="$share/default-sources.toml"
   export TRACKR_ALEMBIC_CONFIG="$root/alembic.ini"
   export PYTHONPATH="$root/src:$root/lib"
+  export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 }
 
 case ${1:-} in

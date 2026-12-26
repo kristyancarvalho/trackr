@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+
+- The server uses much less memory. Features, sources, images and retention are unchanged.
+
+| Server memory (benchmark, average of two runs) | 0.4.2 | 0.5.0 | Change |
+|---|---|---|---|
+| Peak while collecting | 437 MB | 337 MB | -23% |
+| After a collection | 375 MB | 191 MB | -49% |
+| Peak while ranking | 398 MB | 200 MB | -50% |
+| Peak opening large images in the reader | 1367 MB | 392 MB | -71% |
+| At rest after all of the above | 412 MB | 195 MB | -53% |
+| Ranking time | 12.5 s | 4.9 s | -61% |
+
+- At startup the server still takes about 200 MB, and the benchmark collects in the same time as before.
+- Fewer sources are processed at once, so a collection limited by a slow network can take longer.
+- Measure it with `python backend/benchmarks/memory.py`: 90 local sources, 2400 articles and 1800 images, no internet needed.
+
 ## 0.4.2 - 2026-12-26
 
 - Rename the starting profile from Linux to Technology; the app shows it as Tecnologia in Portuguese. A profile you renamed keeps your name.

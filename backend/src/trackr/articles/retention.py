@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, defer, sessionmaker
 
 from trackr.config.models import RetentionConfig
 from trackr.db.models import AIUsage, Article, PurgedUrl
@@ -30,7 +30,9 @@ class PurgeService:
         files: list[Path] = []
         with self.session_factory() as session:
             expired = session.scalars(
-                select(Article).where(Article.collected_at < article_cutoff)
+                select(Article)
+                .options(defer(Article.html), defer(Article.text), defer(Article.summary))
+                .where(Article.collected_at < article_cutoff)
             ).all()
             deleted_articles = 0
             for article in expired:
