@@ -25,6 +25,7 @@ type preferences struct {
 	sources   []api.Source
 	providers []api.Provider
 	tags      []api.Tag
+	profiles  []api.Profile
 }
 
 func (view *Window) openPreferences(page string) {
@@ -48,15 +49,17 @@ func (view *Window) openPreferences(page string) {
 
 func (view *Window) fetchPreferences(ctx context.Context, profile string) (preferences, error) {
 	var result preferences
-	var failures [4]error
+	var failures [5]error
 	result.settings, failures[0] = view.client.Config(ctx)
 	result.sources, failures[1] = view.client.Sources(ctx)
 	result.providers, failures[2] = view.client.Providers(ctx)
 	result.tags, failures[3] = view.client.Tags(ctx, profile)
+	result.profiles, failures[4] = view.client.Profiles(ctx)
 	return result, errors.Join(failures[:]...)
 }
 
 func (view *Window) showPreferences(data preferences, initial string) {
+	view.showProfiles(data.profiles)
 	dialog := adw.NewPreferencesDialog()
 	dialog.SetTitle(view.text("preferences"))
 	dialog.SetContentWidth(640)
