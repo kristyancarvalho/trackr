@@ -52,6 +52,7 @@ from trackr.db.models import Article, Image
 from trackr.db.session import create_database_engine, create_session_factory
 from trackr.feeds.collector import CollectionReport, FeedCollector, seed_sources
 from trackr.media.cache import ImageCache, ImageCacheError, image_variant
+from trackr.memory import release_memory
 from trackr.notes.service import (
     AnnotationError,
     create_highlight,
@@ -108,6 +109,7 @@ async def collect_and_rank(
     new_articles, titles = await asyncio.to_thread(
         visible_since, session_factory, newest, manager.current().ranking.min_score
     )
+    await asyncio.to_thread(release_memory)
     event_bus.publish(
         "collection.finished",
         {

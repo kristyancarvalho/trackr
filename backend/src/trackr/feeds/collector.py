@@ -35,6 +35,7 @@ from trackr.profiles.membership import sync_membership
 logger = logging.getLogger("trackr.feeds")
 FULL_TEXT_THRESHOLD = 1500
 MAX_IMAGES_PER_ARTICLE = 20
+ACTIVE_SOURCES = 4
 MINIMUM_SUMMARY_WORDS = 8
 SUMMARY_MATCH_RATIO = 0.3
 SUMMARY_WORD_PATTERN = re.compile(r"\w{5,}")
@@ -119,6 +120,7 @@ class FeedCollector:
         self.image_cache = image_cache
         self._global_limit = asyncio.Semaphore(8)
         self._collection_lock = asyncio.Lock()
+        self._active_sources = asyncio.Semaphore(ACTIVE_SOURCES)
         self._host_locks: dict[str, asyncio.Lock] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -136,6 +138,7 @@ class FeedCollector:
         async with self._collection_lock:
             config = self.config_store.current()
             self._global_limit = asyncio.Semaphore(config.collection.concurrent_requests)
+            self._active_sources = asyncio.Semaphore(ACTIVE_SOURCES)
             return await self._collect(config)
 
     async def _collect(self, config: AppConfig) -> CollectionReport:
@@ -161,7 +164,7 @@ class FeedCollector:
                 for source in source_rows
             ]
         results = await asyncio.gather(
-            *(self._collect_source(source, config) for source in snapshots)
+            *(self._collect_in_turn(source, config) for source in snapshots)
         )
         errors = tuple(name for name, error, count, unchanged in results if error is not None)
         return CollectionReport(
@@ -170,6 +173,14 @@ class FeedCollector:
             unchanged_sources=sum(1 for name, error, count, unchanged in results if unchanged),
             failed_sources=errors,
         )
+
+    async def _collect_in_turn(
+        self,
+        snapshot: SourceSnapshot,
+        config: AppConfig,
+    ) -> tuple[str, str | None, int, bool]:
+        async with self._active_sources:
+            return await self._collect_source(snapshot, config)
 
     async def _collect_source(
         self,
