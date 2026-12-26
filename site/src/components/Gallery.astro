@@ -88,13 +88,21 @@ const items = await Promise.all(
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: max(var(--gutter), (100% - var(--width)) / 2);
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
   }
 
   li {
     flex: 0 0 min(86vw, 56rem);
     scroll-snap-align: start;
+    transition:
+      opacity var(--smooth),
+      scale var(--smooth);
+  }
+
+  @supports (animation-timeline: view()) {
+    li {
+      animation: focus linear both;
+      animation-timeline: view(inline);
+    }
   }
 
   figure {
@@ -112,6 +120,22 @@ const items = await Promise.all(
     background: var(--surface);
     box-shadow: var(--shadow);
     cursor: zoom-in;
+    transition:
+      translate var(--smooth),
+      border-color var(--smooth);
+  }
+
+  figure button:hover {
+    translate: 0 -4px;
+    border-color: rgb(228 115 58 / 0.6);
+  }
+
+  figure :global(img) {
+    transition: scale 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  figure button:hover :global(img) {
+    scale: 1.02;
   }
 
   figure :global(img) {
@@ -140,8 +164,31 @@ const items = await Promise.all(
     border-radius: var(--radius-large);
   }
 
+  dialog {
+    opacity: 0;
+    scale: 0.96;
+    transition:
+      opacity var(--smooth),
+      scale var(--smooth),
+      overlay var(--smooth) allow-discrete,
+      display var(--smooth) allow-discrete;
+  }
+
+  dialog[open] {
+    opacity: 1;
+    scale: 1;
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+
   dialog::backdrop {
     background: rgb(0 0 0 / 0.82);
+    backdrop-filter: blur(6px);
   }
 
   dialog form {
@@ -160,5 +207,19 @@ const items = await Promise.all(
     margin: 0.75rem 0 0;
     text-align: center;
     color: var(--ink-soft);
+  }
+
+  @keyframes focus {
+    entry 0%,
+    exit 100% {
+      opacity: 0.35;
+      scale: 0.94;
+    }
+
+    contain 0%,
+    contain 100% {
+      opacity: 1;
+      scale: 1;
+    }
   }
 </style>

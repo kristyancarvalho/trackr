@@ -5,7 +5,8 @@ export const repository = "https://github.com/kristyancarvalho/trackr";
 
 const english = {
   language: "en",
-  otherLanguage: "Português",
+  languageName: "English",
+  languageLabel: "Language",
   skip: "Skip to content",
   home: "trackr, home",
   navigation: "Main",
@@ -14,7 +15,6 @@ const english = {
   github: "GitHub",
   description:
     "trackr is a self-hosted GTK reader for Linux and open source news, with translation and summaries by the AI provider you choose.",
-  kicker: "Self-hosted · GTK 4 · Free software",
   headlineStart: "Linux news in any language,",
   headlineMark: "read on your own machine.",
   lead: "trackr collects, ranks and keeps the news that matters to you. Translate and summarize with your own AI key. Your reading list, notes and keys stay with you.",
@@ -65,7 +65,8 @@ const english = {
 
 const portuguese: typeof english = {
   language: "pt-BR",
-  otherLanguage: "English",
+  languageName: "Português",
+  languageLabel: "Idioma",
   skip: "Pular para o conteúdo",
   home: "trackr, início",
   navigation: "Principal",
@@ -74,7 +75,6 @@ const portuguese: typeof english = {
   github: "GitHub",
   description:
     "trackr é um leitor GTK auto-hospedado de notícias sobre Linux e código aberto, com tradução e resumos pelo provedor de IA que você escolher.",
-  kicker: "Auto-hospedado · GTK 4 · Software livre",
   headlineStart: "Notícias de Linux em qualquer idioma,",
   headlineMark: "lidas na sua máquina.",
   lead: "O trackr coleta, ordena e guarda as notícias que importam para você. Traduza e resuma com sua própria chave de IA. Sua lista, suas notas e suas chaves ficam com você.",
