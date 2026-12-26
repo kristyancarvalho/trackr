@@ -1,0 +1,183 @@
+---
+import { Image } from "astro:assets";
+import reader from "../assets/shots/reader.png";
+import Gallery from "../components/Gallery.astro";
+import Install from "../components/Install.astro";
+import { type Locale, localePath, repository, strings } from "../i18n";
+import Base from "../layouts/Base.astro";
+import { releases } from "../lib/releases";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+const latest = releases[0];
+---
+
+<Base locale={locale} path="/">
+  <section class="section hero">
+    <div class="shell">
+      <p class="kicker">{text.kicker}</p>
+      <h1>{text.headlineStart} <mark>{text.headlineMark}</mark></h1>
+      <p class="lead">{text.lead}</p>
+      <div class="actions">
+        <a class="button primary" href="#install">{text.install}</a>
+        <a class="button" href={localePath(locale, "/docs/")}>{text.readDocs}</a>
+        {
+          latest && (
+            <a class="button" href={localePath(locale, "/releases/")}>
+              {text.latest} {latest.version}
+            </a>
+          )
+        }
+      </div>
+      <div class="hero-shot">
+        <Image
+          src={reader}
+          alt="trackr"
+          widths={[640, 960, 1440, 2000]}
+          sizes="(min-width: 72rem) 72rem, 92vw"
+          format="webp"
+          loading="eager"
+          fetchpriority="high"
+        />
+      </div>
+      <Install locale={locale} />
+    </div>
+  </section>
+
+  <section class="section gallery" aria-labelledby="gallery-title">
+    <div class="shell">
+      <p class="kicker">{text.galleryKicker}</p>
+      <h2 id="gallery-title">{text.galleryTitle}</h2>
+      <p class="lead">{text.galleryText}</p>
+    </div>
+    <Gallery locale={locale} />
+  </section>
+
+  <section class="section" aria-labelledby="features-title">
+    <div class="shell">
+      <p class="kicker">{text.featuresKicker}</p>
+      <h2 id="features-title">{text.featuresTitle}</h2>
+      <ul class="cards">
+        {
+          text.features.map(([title, description]) => (
+            <li class="panel">
+              <h3 class="pin">{title}</h3>
+              <p>{description}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="how-title">
+    <div class="shell">
+      <p class="kicker">{text.howKicker}</p>
+      <h2 id="how-title">{text.howTitle}</h2>
+      <div class="parts">
+        <article class="panel">
+          <h3><code>{text.server}</code></h3>
+          <p>{text.serverText}</p>
+        </article>
+        <span aria-hidden="true" class="link">HTTP</span>
+        <article class="panel">
+          <h3><code>{text.app}</code></h3>
+          <p>{text.appText}</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="shell closing panel">
+      <h2>{text.closingTitle}</h2>
+      <p class="lead">{text.closingText}</p>
+      <div class="actions">
+        <a class="button primary" href={repository}>{text.repositoryLink}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero h1 {
+    max-width: 18ch;
+  }
+
+  .hero-shot {
+    margin-block: clamp(2.5rem, 6vw, 4rem);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .hero-shot :global(img) {
+    width: 100%;
+  }
+
+  .gallery {
+    background: rgb(255 255 255 / 0.02);
+    border-block: 1px solid var(--line);
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: 1rem;
+    padding: 0;
+    margin: 2rem 0 0;
+    list-style: none;
+  }
+
+  .cards li {
+    padding: 1.4rem;
+  }
+
+  .cards h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .cards p,
+  .parts p {
+    color: var(--ink-soft);
+    margin: 0;
+  }
+
+  .parts {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+
+  .parts article {
+    height: 100%;
+    padding: 1.6rem;
+  }
+
+  .link {
+    color: var(--ember);
+    font-weight: 700;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 46rem) {
+    .parts {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  .closing {
+    padding: clamp(1.75rem, 5vw, 3.5rem);
+    border-radius: var(--radius-large);
+  }
+</style>

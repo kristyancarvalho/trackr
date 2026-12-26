@@ -11,6 +11,7 @@ Any language, as long as it matters. Translated by the AI provider you choose.
 ![GTK](https://img.shields.io/badge/toolkit-GTK4-555555?labelColor=222222&logo=gtk&logoColor=white)
 ![Docker](https://img.shields.io/badge/self--host-Docker-555555?labelColor=222222&logo=docker&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/kristyancarvalho/trackr?color=555555&labelColor=222222)](https://github.com/kristyancarvalho/trackr/releases)
+[![Website](https://img.shields.io/badge/website-trackr.kristyan.dev-555555?labelColor=222222)](https://trackr.kristyan.dev)
 [![AUR](https://img.shields.io/aur/version/trackr?color=555555&labelColor=222222&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/trackr)
 
 </div>

@@ -1,0 +1,75 @@
+---
+import { type Locale, strings } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+const commands = ["paru -S trackr-bin trackr-server", "trackr-server start", "trackr"];
+---
+
+<div class="panel install" id="install">
+  <div class="head">
+    <span class="pin">{text.install}</span>
+    <button type="button" data-copy={commands.join("\n")} data-copied={text.copied}>{text.copy}</button>
+  </div>
+  <pre><code>{commands.join("\n")}</code></pre>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
+    const label = button.textContent ?? "";
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.dataset.copy ?? "");
+      button.textContent = button.dataset.copied ?? label;
+      window.setTimeout(() => {
+        button.textContent = label;
+      }, 2000);
+    });
+  }
+</script>
+
+<style>
+  .install {
+    max-width: 34rem;
+    padding: 0.75rem;
+    box-shadow: var(--shadow);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.1rem 0.35rem 0.65rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  button {
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--ink);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.25rem 0.85rem;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: var(--hover);
+  }
+
+  pre {
+    margin: 0;
+  }
+</style>

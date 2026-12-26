@@ -3,3 +3,6 @@
 config/trackr.toml
 backups/
 /build/
+/site/node_modules/
+/site/dist/
+/site/.astro/

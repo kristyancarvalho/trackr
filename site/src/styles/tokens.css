@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --night: #141416;
+  --surface: #1c1c1f;
+  --raised: #252529;
+  --hover: #2f2f34;
+  --line: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --ink: #f4f4f5;
+  --ink-soft: #c9c9cd;
+  --ink-muted: #9b9ba3;
+  --ember: #e4733a;
+  --ember-soft: rgb(228 115 58 / 0.16);
+  --ember-ink: #141416;
+  --radius-small: 10px;
+  --radius: 16px;
+  --radius-large: 24px;
+  --shadow: 0 24px 60px -24px rgb(0 0 0 / 0.75), 0 2px 8px rgb(0 0 0 / 0.3);
+  --font-title: "Space Grotesk Variable", system-ui, sans-serif;
+  --font-reading: "Source Serif 4 Variable", Georgia, serif;
+  --font-interface: "Inter Variable", system-ui, sans-serif;
+  --font-code: "JetBrains Mono Variable", monospace;
+  --width: 72rem;
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+}

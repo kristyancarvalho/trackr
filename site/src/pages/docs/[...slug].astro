@@ -1,0 +1,8 @@
+---
+import { docPaths } from "../../lib/docs";
+import Doc from "../../views/Doc.astro";
+
+export const getStaticPaths = () => docPaths("en");
+---
+
+<Doc locale="en" entry={Astro.props.entry} />
