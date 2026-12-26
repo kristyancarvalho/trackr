@@ -1,0 +1,29 @@
+---
+import source from "../assets/trackr.svg?raw";
+
+interface Props {
+  height?: number;
+}
+
+const { height = 30 } = Astro.props;
+const paths = source.slice(source.indexOf("<path"), source.lastIndexOf("</svg>"));
+---
+
+<svg viewBox="8 10 451 122" height={height} aria-hidden="true" focusable="false">
+  <Fragment set:html={paths} />
+</svg>
+
+<style>
+  svg {
+    display: block;
+    width: auto;
+  }
+
+  svg :global(.word) {
+    fill: var(--ink);
+  }
+
+  svg :global(.dot) {
+    fill: var(--ember);
+  }
+</style>

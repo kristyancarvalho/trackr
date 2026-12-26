@@ -1,0 +1,164 @@
+---
+import { getImage, Image } from "astro:assets";
+import { type Locale, strings } from "../i18n";
+import { shots } from "../lib/shots";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = strings[locale];
+const items = await Promise.all(
+  shots.map(async (shot) => ({ ...shot, full: await getImage({ src: shot.image, format: "webp", quality: 90 }) })),
+);
+---
+
+<div class="gallery" data-gallery>
+  <ul class="track" tabindex="0" aria-label={text.galleryTitle}>
+    {
+      items.map((item) => (
+        <li>
+          <figure>
+            <button type="button" data-full={item.full.src} data-caption={item.caption[locale]}>
+              <Image
+                src={item.image}
+                alt={item.caption[locale]}
+                widths={[640, 960, 1440, 1920]}
+                sizes="(min-width: 60rem) 56rem, 86vw"
+                format="webp"
+              />
+              <span class="visually-hidden">{text.enlarge}</span>
+            </button>
+            <figcaption>{item.caption[locale]}</figcaption>
+          </figure>
+        </li>
+      ))
+    }
+  </ul>
+  <div class="shell controls">
+    <button type="button" class="button" data-step="-1">← <span class="visually-hidden">{text.previous}</span></button>
+    <button type="button" class="button" data-step="1">→ <span class="visually-hidden">{text.next}</span></button>
+  </div>
+  <dialog>
+    <form method="dialog"><button class="button">{text.close}</button></form>
+    <img alt="" />
+    <p></p>
+  </dialog>
+</div>
+
+<script>
+  for (const gallery of document.querySelectorAll<HTMLElement>("[data-gallery]")) {
+    const track = gallery.querySelector<HTMLUListElement>(".track");
+    const dialog = gallery.querySelector("dialog");
+    const image = dialog?.querySelector("img");
+    const caption = dialog?.querySelector("p");
+
+    for (const button of gallery.querySelectorAll<HTMLButtonElement>("[data-step]")) {
+      button.addEventListener("click", () => {
+        const slide = track?.querySelector("li");
+        const distance = (slide?.getBoundingClientRect().width ?? 0) * Number(button.dataset.step);
+        track?.scrollBy({ left: distance, behavior: "smooth" });
+      });
+    }
+
+    for (const button of gallery.querySelectorAll<HTMLButtonElement>("[data-full]")) {
+      button.addEventListener("click", () => {
+        if (!dialog || !image || !caption) return;
+        image.src = button.dataset.full ?? "";
+        image.alt = button.dataset.caption ?? "";
+        caption.textContent = button.dataset.caption ?? "";
+        dialog.showModal();
+      });
+    }
+
+    dialog?.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
+</script>
+
+<style>
+  .track {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0.5rem max(var(--gutter), (100% - var(--width)) / 2) 2rem;
+    list-style: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: max(var(--gutter), (100% - var(--width)) / 2);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  li {
+    flex: 0 0 min(86vw, 56rem);
+    scroll-snap-align: start;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figure button {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    cursor: zoom-in;
+  }
+
+  figure :global(img) {
+    width: 100%;
+  }
+
+  figcaption {
+    margin-top: 0.9rem;
+    color: var(--ink-muted);
+    font-size: 0.95rem;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  dialog {
+    width: min(96vw, 90rem);
+    max-height: 94vh;
+    padding: 1rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-large);
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.82);
+  }
+
+  dialog form {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.75rem;
+  }
+
+  dialog img {
+    width: 100%;
+    max-height: 72vh;
+    object-fit: contain;
+  }
+
+  dialog p {
+    margin: 0.75rem 0 0;
+    text-align: center;
+    color: var(--ink-soft);
+  }
+</style>

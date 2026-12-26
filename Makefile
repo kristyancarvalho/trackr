@@ -1,10 +1,16 @@
-TARGETS := help setup up down logs check test server-test ui-check ui-test ui-build ui-install backup reprocess
+TARGETS := help setup up down logs check test server-test ui-check ui-test ui-build ui-install backup reprocess site-deps site-dev site-check site-build site-preview
+
+SITE_PORT ?= 4321
+SITE_HOST ?= 127.0.0.1
+SITE_IMAGE ?= node:24
+SITE_RUN = docker run --rm --init --user "$$(id -u):$$(id -g)" --env HOME=/tmp --env ASTRO_TELEMETRY_DISABLED=1 --volume "$(CURDIR):/repo" --workdir /repo/site
+SITE_SERVE = $(SITE_RUN) --publish "$(SITE_HOST):$(SITE_PORT):4321" $(SITE_IMAGE)
 
 .DEFAULT_GOAL := help
 .PHONY: $(TARGETS)
 
 help:
-	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend, server command and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media' '  reprocess   Rebuild the content of stored articles'
+	@printf '%s\n' 'trackr targets:' '  setup       Create local configuration and credentials' '  up          Build and start the backend' '  down        Stop the backend' '  logs        Follow backend logs' '  check       Run static checks' '  test        Run backend, server command and interface tests' '  ui-check    Run interface static checks' '  ui-test     Run interface tests' '  ui-build    Build the desktop app' '  ui-install  Install the desktop app for this user' '  backup      Copy backend data and media' '  reprocess   Rebuild the content of stored articles' '  site-dev    Run the website with live reload' '  site-check  Type check and test the website' '  site-build  Build the website into site/dist' '  site-preview  Serve the built website' '' 'website flags: SITE_PORT=4321 SITE_HOST=127.0.0.1 SITE_IMAGE=node:24'
 
 setup:
 	@mkdir -p config "$${XDG_CONFIG_HOME:-$$HOME/.config}/trackr"
@@ -58,3 +64,18 @@ backup:
 
 reprocess:
 	docker compose run --rm --build backend python -m trackr.articles.reprocess
+
+site-deps:
+	$(SITE_RUN) $(SITE_IMAGE) npm ci --no-fund --no-audit
+
+site-dev: site-deps
+	$(SITE_SERVE) npm run dev -- --host 0.0.0.0
+
+site-check: site-deps
+	$(SITE_RUN) $(SITE_IMAGE) npm run check
+
+site-build: site-deps
+	$(SITE_RUN) $(SITE_IMAGE) npm run build
+
+site-preview: site-build
+	$(SITE_SERVE) npm run preview -- --host 0.0.0.0

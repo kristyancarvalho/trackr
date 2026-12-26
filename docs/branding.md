@@ -36,3 +36,25 @@ Curious, direct and light. Short sentences, no hype.
 - Write the name in lowercase.
 - Do not stretch, rotate or recolor the wordmark.
 - Leave clear space of at least the height of the letter `r` around it.
+
+## Website design system
+
+The site is named "night reader": the app's dark layered panels, read at night.
+
+| Token | Value | Use |
+|---|---|---|
+| `--night` | `#141416` | Page background |
+| `--surface`, `--raised` | `#1C1C1F`, `#252529` | Cards and selected items |
+| `--ink`, `--ink-soft`, `--ink-muted` | `#F4F4F5`, `#C9C9CD`, `#9B9BA3` | Text |
+| `--ember` | `#E4733A` | The dot, highlighted phrases, primary buttons |
+
+On the site, ember goes beyond the period: it marks sections and new items, the way the app marks unread news.
+
+| Font | Use |
+|---|---|
+| Space Grotesk | Titles |
+| Source Serif 4 | Reading text |
+| Inter | Interface |
+| JetBrains Mono | Code, and nothing else |
+
+Fonts are served by the site itself. Corners are rounded, shadows are soft, text meets AA contrast and animation follows the reduced motion preference. The tokens are in [`../site/src/styles/tokens.css`](../site/src/styles/tokens.css).
