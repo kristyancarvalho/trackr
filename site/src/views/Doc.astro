@@ -51,7 +51,7 @@ const path = docPath(slug(entry));
 
   nav {
     position: sticky;
-    top: 1rem;
+    top: 5rem;
     padding: 0.75rem;
   }
 
@@ -74,11 +74,16 @@ const path = docPath(slug(entry));
     border-radius: var(--radius-small);
     text-decoration: none;
     color: var(--ink-soft);
+    transition:
+      background-color var(--quick),
+      color var(--quick),
+      padding var(--smooth);
   }
 
   nav a:hover {
     background: var(--raised);
     color: var(--ink);
+    padding-left: 1rem;
   }
 
   nav a[aria-current="page"] {
@@ -89,6 +94,7 @@ const path = docPath(slug(entry));
 
   article {
     max-width: 44rem;
+    animation: rise 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   article h1 {

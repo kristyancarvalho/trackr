@@ -1,0 +1,143 @@
+---
+import { type Locale, localePath, locales, strings } from "../i18n";
+import Icon from "./Icon.astro";
+
+interface Props {
+  locale: Locale;
+  path: string;
+}
+
+const { locale, path } = Astro.props;
+const text = strings[locale];
+---
+
+<details data-menu>
+  <summary>
+    <Icon name="globe" />
+    <span class="visually-hidden">{text.languageLabel}:</span>
+    <span class="current">{text.languageName}</span>
+    <Icon name="chevron" />
+  </summary>
+  <ul>
+    {
+      locales.map((option) => (
+        <li>
+          <a
+            href={localePath(option, path)}
+            hreflang={strings[option].language}
+            lang={strings[option].language}
+            aria-current={option === locale ? "true" : undefined}
+          >
+            {strings[option].languageName}
+            {option === locale && <Icon name="check" />}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</details>
+
+<style>
+  details {
+    position: relative;
+    margin-left: 0.35rem;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition:
+      background-color var(--quick),
+      border-color var(--quick),
+      color var(--quick);
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary:hover,
+  details[open] summary {
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  summary :global(svg:last-child) {
+    transition: rotate var(--smooth);
+  }
+
+  details[open] summary :global(svg:last-child) {
+    rotate: 180deg;
+  }
+
+  ul {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 5;
+    min-width: 11rem;
+    margin: 0;
+    padding: 0.35rem;
+    list-style: none;
+    background: var(--raised);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    transform-origin: top right;
+  }
+
+  details[open] ul {
+    animation: drop var(--smooth) both;
+  }
+
+  li a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: var(--radius-small);
+    color: var(--ink-soft);
+    text-decoration: none;
+    transition: background-color var(--quick);
+  }
+
+  li a:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  li a[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  li a :global(svg) {
+    color: var(--ember);
+  }
+
+  @media (max-width: 30rem) {
+    details {
+      margin-left: auto;
+    }
+
+    .current {
+      display: none;
+    }
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.96);
+    }
+  }
+</style>

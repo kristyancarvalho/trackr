@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 import reader from "../assets/shots/reader.png";
 import Gallery from "../components/Gallery.astro";
+import Icon, { type IconName } from "../components/Icon.astro";
 import Install from "../components/Install.astro";
 import { type Locale, localePath, repository, strings } from "../i18n";
 import Base from "../layouts/Base.astro";
@@ -14,25 +15,28 @@ interface Props {
 const { locale } = Astro.props;
 const text = strings[locale];
 const latest = releases[0];
+const icons: IconName[] = ["relevance", "translate", "article", "highlight", "tag", "clock"];
 ---
 
 <Base locale={locale} path="/">
-  <section class="section hero">
-    <div class="shell">
-      <p class="kicker">{text.kicker}</p>
-      <h1>{text.headlineStart} <mark>{text.headlineMark}</mark></h1>
-      <p class="lead">{text.lead}</p>
-      <div class="actions">
-        <a class="button primary" href="#install">{text.install}</a>
+  <section class="hero">
+    <div class="shell intro">
+      {
+        latest && (
+          <a class="announce enter" href={localePath(locale, "/releases/")}>
+            {text.latest} <strong>{latest.version}</strong>
+            <Icon name="arrow" />
+          </a>
+        )
+      }
+      <h1 class="enter">{text.headlineStart} <mark>{text.headlineMark}</mark></h1>
+      <p class="lead enter">{text.lead}</p>
+      <div class="actions enter">
+        <a class="button primary" href="#install">{text.install} <Icon name="arrow" /></a>
         <a class="button" href={localePath(locale, "/docs/")}>{text.readDocs}</a>
-        {
-          latest && (
-            <a class="button" href={localePath(locale, "/releases/")}>
-              {text.latest} {latest.version}
-            </a>
-          )
-        }
       </div>
+    </div>
+    <div class="shell stage enter">
       <div class="hero-shot">
         <Image
           src={reader}
@@ -44,29 +48,40 @@ const latest = releases[0];
           fetchpriority="high"
         />
       </div>
+    </div>
+    <div class="shell setup" data-reveal>
       <Install locale={locale} />
     </div>
   </section>
 
-  <section class="section gallery" aria-labelledby="gallery-title">
-    <div class="shell">
+  <section class="section showcase" aria-labelledby="gallery-title">
+    <div class="shell heading" data-reveal>
       <p class="kicker">{text.galleryKicker}</p>
       <h2 id="gallery-title">{text.galleryTitle}</h2>
       <p class="lead">{text.galleryText}</p>
     </div>
-    <Gallery locale={locale} />
+    <div data-reveal>
+      <Gallery locale={locale} />
+    </div>
   </section>
 
   <section class="section" aria-labelledby="features-title">
     <div class="shell">
-      <p class="kicker">{text.featuresKicker}</p>
-      <h2 id="features-title">{text.featuresTitle}</h2>
+      <div class="heading" data-reveal>
+        <p class="kicker">{text.featuresKicker}</p>
+        <h2 id="features-title">{text.featuresTitle}</h2>
+      </div>
       <ul class="cards">
         {
-          text.features.map(([title, description]) => (
-            <li class="panel">
-              <h3 class="pin">{title}</h3>
-              <p>{description}</p>
+          text.features.map(([title, description], index) => (
+            <li data-reveal>
+              <div class="card" data-spotlight>
+                <span class="badge">
+                  <Icon name={icons[index] ?? "article"} size={22} />
+                </span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </div>
             </li>
           ))
         }
@@ -76,15 +91,19 @@ const latest = releases[0];
 
   <section class="section" aria-labelledby="how-title">
     <div class="shell">
-      <p class="kicker">{text.howKicker}</p>
-      <h2 id="how-title">{text.howTitle}</h2>
-      <div class="parts">
-        <article class="panel">
+      <div class="heading" data-reveal>
+        <p class="kicker">{text.howKicker}</p>
+        <h2 id="how-title">{text.howTitle}</h2>
+      </div>
+      <div class="parts" data-reveal>
+        <article class="card" data-spotlight>
+          <span class="badge"><Icon name="server" size={22} /></span>
           <h3><code>{text.server}</code></h3>
           <p>{text.serverText}</p>
         </article>
-        <span aria-hidden="true" class="link">HTTP</span>
-        <article class="panel">
+        <div aria-hidden="true" class="wire"><span>HTTP</span></div>
+        <article class="card" data-spotlight>
+          <span class="badge"><Icon name="window" size={22} /></span>
           <h3><code>{text.app}</code></h3>
           <p>{text.appText}</p>
         </article>
@@ -93,91 +112,333 @@ const latest = releases[0];
   </section>
 
   <section class="section">
-    <div class="shell closing panel">
+    <div class="shell closing" data-reveal data-spotlight>
       <h2>{text.closingTitle}</h2>
       <p class="lead">{text.closingText}</p>
       <div class="actions">
-        <a class="button primary" href={repository}>{text.repositoryLink}</a>
+        <a class="button primary" href={repository}>{text.repositoryLink} <Icon name="arrow" /></a>
       </div>
     </div>
   </section>
 </Base>
 
 <style>
-  .hero h1 {
+  .hero {
+    position: relative;
+    margin-top: -5rem;
+    padding-top: calc(5rem + clamp(3rem, 8vw, 6rem));
+    overflow: clip;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .announce {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 1.75rem;
+    padding: 0.4rem 1rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.04);
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    text-decoration: none;
+    transition:
+      border-color var(--quick),
+      background-color var(--quick);
+  }
+
+  .announce:hover {
+    border-color: var(--ember);
+    background: var(--ember-soft);
+    color: var(--ink);
+  }
+
+  .announce :global(svg) {
+    transition: translate var(--smooth);
+  }
+
+  .announce:hover :global(svg) {
+    translate: 3px 0;
+  }
+
+  h1 {
     max-width: 18ch;
+    font-size: clamp(2.6rem, 7vw, 5.25rem);
+    letter-spacing: -0.035em;
+  }
+
+  mark {
+    background: linear-gradient(100deg, #ffb487, var(--ember) 45%, #ffcf9f 60%, var(--ember)) 0 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    padding-bottom: 0.08em;
+    animation: shimmer 9s ease-in-out infinite alternate;
+  }
+
+  .intro .lead {
+    max-width: 44rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .intro .actions {
+    justify-content: center;
+  }
+
+  .enter {
+    animation: rise 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  h1.enter {
+    animation-delay: 80ms;
+  }
+
+  .lead.enter {
+    animation-delay: 160ms;
+  }
+
+  .actions.enter {
+    animation-delay: 240ms;
+  }
+
+  .stage {
+    margin-top: clamp(2.5rem, 6vw, 4.5rem);
+    perspective: 1600px;
+    animation-delay: 340ms;
   }
 
   .hero-shot {
-    margin-block: clamp(2.5rem, 6vw, 4rem);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
     overflow: hidden;
     box-shadow: var(--shadow);
   }
 
+  @supports (animation-timeline: view()) {
+    .hero-shot {
+      animation: flatten linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 45%;
+    }
+  }
+
   .hero-shot :global(img) {
     width: 100%;
   }
 
-  .gallery {
-    background: rgb(255 255 255 / 0.02);
-    border-block: 1px solid var(--line);
+  .setup {
+    display: flex;
+    justify-content: center;
+    padding-top: clamp(2.5rem, 6vw, 4rem);
+  }
+
+  .setup :global(.install) {
+    width: 100%;
+  }
+
+  .heading {
+    text-align: center;
+    margin-bottom: 2.5rem;
+  }
+
+  .heading .lead {
+    margin-inline: auto;
+  }
+
+  .heading .kicker {
+    justify-content: center;
+  }
+
+  .showcase {
+    background: linear-gradient(transparent, rgb(255 255 255 / 0.03) 25%, rgb(255 255 255 / 0.03) 75%, transparent);
   }
 
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-    gap: 1rem;
+    gap: 1.25rem;
     padding: 0;
-    margin: 2rem 0 0;
+    margin: 0;
     list-style: none;
   }
 
-  .cards li {
-    padding: 1.4rem;
+  .card {
+    position: relative;
+    height: 100%;
+    padding: 1.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-large);
+    background: linear-gradient(160deg, var(--raised), var(--surface) 55%);
+    overflow: hidden;
+    transition:
+      translate var(--smooth),
+      border-color var(--smooth),
+      box-shadow var(--smooth);
   }
 
-  .cards h3 {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
+  .card::after,
+  .closing::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(18rem circle at var(--x, 50%) var(--y, 0), rgb(255 255 255 / 0.07), transparent 70%);
+    opacity: 0;
+    transition: opacity var(--smooth);
+    pointer-events: none;
   }
 
-  .cards p,
-  .parts p {
+  .card:hover {
+    translate: 0 -6px;
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow);
+  }
+
+  .card:hover::after,
+  .closing:hover::after {
+    opacity: 1;
+  }
+
+  .badge {
+    display: inline-grid;
+    place-items: center;
+    width: 2.9rem;
+    height: 2.9rem;
+    margin-bottom: 1.25rem;
+    border-radius: 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--night);
+    transition:
+      color var(--smooth),
+      border-color var(--smooth),
+      rotate var(--smooth),
+      scale var(--smooth);
+  }
+
+  .card:hover .badge {
+    color: var(--ember);
+    border-color: rgb(228 115 58 / 0.55);
+    rotate: -6deg;
+    scale: 1.08;
+  }
+
+  .card p {
     color: var(--ink-soft);
     margin: 0;
   }
 
   .parts {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 1rem;
-    margin-top: 2rem;
+    grid-template-columns: 1fr 9rem 1fr;
+    align-items: stretch;
   }
 
-  .parts article {
-    height: 100%;
-    padding: 1.6rem;
+  .wire {
+    position: relative;
+    display: grid;
+    place-items: center;
   }
 
-  .link {
-    color: var(--ember);
+  .wire::before,
+  .wire::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: var(--line-strong);
+  }
+
+  .wire::after {
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ember), transparent) no-repeat;
+    background-size: 40% 100%;
+    animation: travel 2.6s linear infinite;
+  }
+
+  .wire span {
+    position: relative;
+    z-index: 1;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--night);
+    color: var(--ink-soft);
+    font-size: 0.75rem;
     font-weight: 700;
-    font-size: 0.85rem;
+    letter-spacing: 0.08em;
   }
 
   @media (max-width: 46rem) {
     .parts {
       grid-template-columns: 1fr;
-      justify-items: center;
+    }
+
+    .wire {
+      height: 4.5rem;
+    }
+
+    .wire::before {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      right: auto;
+      width: 1px;
+      height: auto;
+    }
+
+    .wire::after {
+      display: none;
     }
   }
 
   .closing {
-    padding: clamp(1.75rem, 5vw, 3.5rem);
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+    padding: clamp(2.5rem, 7vw, 5rem) clamp(1.5rem, 5vw, 3.5rem);
+    border: 1px solid var(--line-strong);
     border-radius: var(--radius-large);
+    background: var(--surface);
+  }
+
+  .closing .lead {
+    margin-inline: auto;
+  }
+
+  .closing .actions {
+    justify-content: center;
+  }
+
+  @keyframes shimmer {
+    to {
+      background-position: 100% 0;
+    }
+  }
+
+  @keyframes travel {
+    from {
+      background-position: -70% 0;
+    }
+
+    to {
+      background-position: 170% 0;
+    }
+  }
+
+  @keyframes flatten {
+    from {
+      transform: rotateX(14deg) scale(0.95);
+    }
+
+    to {
+      transform: none;
+    }
   }
 </style>

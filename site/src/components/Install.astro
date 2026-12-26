@@ -12,7 +12,7 @@ const commands = ["paru -S trackr-bin trackr-server", "trackr-server start", "tr
 
 <div class="panel install" id="install">
   <div class="head">
-    <span class="pin">{text.install}</span>
+    <span>{text.install}</span>
     <button type="button" data-copy={commands.join("\n")} data-copied={text.copied}>{text.copy}</button>
   </div>
   <pre><code>{commands.join("\n")}</code></pre>
@@ -48,12 +48,6 @@ const commands = ["paru -S trackr-bin trackr-server", "trackr-server start", "tr
     font-weight: 600;
   }
 
-  .pin {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
   button {
     font: inherit;
     font-size: 0.85rem;
@@ -63,6 +57,14 @@ const commands = ["paru -S trackr-bin trackr-server", "trackr-server start", "tr
     border-radius: 999px;
     padding: 0.25rem 0.85rem;
     cursor: pointer;
+    transition:
+      background-color var(--quick),
+      border-color var(--quick),
+      scale var(--quick);
+  }
+
+  button:active {
+    scale: 0.94;
   }
 
   button:hover {

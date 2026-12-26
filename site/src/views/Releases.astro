@@ -20,13 +20,13 @@ const format = new Intl.DateTimeFormat(text.language, { dateStyle: "long", timeZ
     <ol>
       {
         releases.map((release, index) => (
-          <li class="panel" id={`v${release.version}`}>
+          <li class="panel" id={`v${release.version}`} data-reveal>
             <header>
               <h2>
                 <a href={`#v${release.version}`}>{release.version}</a>
               </h2>
               <time datetime={release.date}>{format.format(new Date(release.date))}</time>
-              {index === 0 && <span class="pin newest">{text.newest}</span>}
+              {index === 0 && <span class="newest">{text.newest}</span>}
             </header>
             <ul lang="en">
               {release.items.map((item) => (
@@ -63,7 +63,15 @@ const format = new Intl.DateTimeFormat(text.language, { dateStyle: "long", timeZ
 
   ol > li {
     padding: clamp(1.25rem, 4vw, 2rem);
-    scroll-margin-top: 1rem;
+    scroll-margin-top: 5rem;
+    transition:
+      border-color var(--smooth),
+      translate var(--smooth);
+  }
+
+  ol > li:hover {
+    translate: 0 -3px;
+    border-color: var(--line-strong);
   }
 
   header {
@@ -88,11 +96,12 @@ const format = new Intl.DateTimeFormat(text.language, { dateStyle: "long", timeZ
   }
 
   .newest {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
     margin-left: auto;
-    font-size: 0.85rem;
+    padding: 0.15rem 0.7rem;
+    border-radius: 999px;
+    background: var(--ember-soft);
+    color: var(--ember);
+    font-size: 0.8rem;
     font-weight: 600;
   }
 
