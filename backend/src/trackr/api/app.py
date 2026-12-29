@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from alembic import command
 from alembic.config import Config
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
@@ -105,7 +105,7 @@ async def collect_and_rank(
     newest = await asyncio.to_thread(newest_article_id, session_factory)
     await asyncio.to_thread(seed_sources, session_factory, manager)
     report = await collector.collect_all()
-    ranked_articles = await asyncio.to_thread(rank_articles, session_factory, manager.current())
+    ranked_articles = await asyncio.to_thread(rank_articles, session_factory, manager.current)
     new_articles, titles = await asyncio.to_thread(
         visible_since, session_factory, newest, manager.current().ranking.min_score
     )
@@ -175,6 +175,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.scheduler = scheduler
     application.state.event_bus = event_bus
     application.state.rerank_lock = rerank_lock
+    application.state.ranking_queue = asyncio.Lock()
+    application.state.ranking_requests = 0
     application.state.translation_locks = {}
     application.state.summary_locks = {}
     try:
@@ -248,7 +250,21 @@ async def handle_unknown_profile(request: Request, error: UnknownProfileError) -
 
 
 def rank_current(request: Request) -> None:
-    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    rank_articles(request.app.state.session_factory, request.app.state.config_store.current)
+
+
+async def rank_after_change(application: FastAPI) -> None:
+    application.state.ranking_requests += 1
+    request_number = application.state.ranking_requests
+    async with application.state.ranking_queue:
+        if request_number != application.state.ranking_requests:
+            return
+        await asyncio.to_thread(
+            rank_articles,
+            application.state.session_factory,
+            application.state.config_store.current,
+        )
+    application.state.event_bus.publish("articles.ranked", {})
 
 
 @app.get("/profiles", dependencies=[Depends(require_token)])
@@ -625,7 +641,9 @@ def get_tags(request: Request, profile: str | None = None) -> dict[str, Any]:
 
 
 @app.post("/tags", dependencies=[Depends(require_token)], status_code=201)
-def post_tag(value: TagCreate, request: Request) -> dict[str, Any]:
+def post_tag(
+    value: TagCreate, request: Request, background: BackgroundTasks
+) -> dict[str, Any]:
     try:
         tag = create_tag(
             request.app.state.session_factory,
@@ -639,12 +657,14 @@ def post_tag(value: TagCreate, request: Request) -> dict[str, Any]:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_tag", "message": str(error)}
         ) from error
-    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    background.add_task(rank_after_change, request.app)
     return {"data": tag}
 
 
 @app.patch("/tags/{tag_id}", dependencies=[Depends(require_token)])
-def patch_tag(tag_id: int, changes: TagPatch, request: Request) -> dict[str, Any]:
+def patch_tag(
+    tag_id: int, changes: TagPatch, request: Request, background: BackgroundTasks
+) -> dict[str, Any]:
     try:
         tag = update_tag(
             request.app.state.session_factory,
@@ -660,17 +680,17 @@ def patch_tag(tag_id: int, changes: TagPatch, request: Request) -> dict[str, Any
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": "Tag not found"}
         )
-    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    background.add_task(rank_after_change, request.app)
     return {"data": tag}
 
 
 @app.delete("/tags/{tag_id}", dependencies=[Depends(require_token)])
-def remove_tag(tag_id: int, request: Request) -> dict[str, Any]:
+def remove_tag(tag_id: int, request: Request, background: BackgroundTasks) -> dict[str, Any]:
     if not delete_tag(request.app.state.session_factory, request.app.state.config_store, tag_id):
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": "Tag not found"}
         )
-    rank_articles(request.app.state.session_factory, request.app.state.config_store.current())
+    background.add_task(rank_after_change, request.app)
     return {"data": {"deleted": True}}
 
 

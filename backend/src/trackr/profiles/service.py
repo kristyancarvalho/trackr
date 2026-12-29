@@ -16,6 +16,7 @@ from trackr.feeds.collector import seed_sources
 from trackr.profiles.config import find_profile, replace_profile, save_profiles
 from trackr.profiles.membership import belongs, with_source, without_source
 from trackr.profiles.opml import Feed, parse_opml
+from trackr.ranking.scorer import TAG_LOCK
 
 SLUG_LENGTH = 32
 
@@ -71,10 +72,11 @@ class ProfileService:
         remaining = [profile for profile in config.profiles if profile.id != profile_id]
         if not remaining:
             raise LastProfileError("the last profile cannot be deleted")
-        save_profiles(self.config_store, remaining)
-        with self.session_factory() as session:
-            session.execute(delete(Tag).where(Tag.profile == profile_id))
-            session.commit()
+        with TAG_LOCK:
+            save_profiles(self.config_store, remaining)
+            with self.session_factory() as session:
+                session.execute(delete(Tag).where(Tag.profile == profile_id))
+                session.commit()
         seed_sources(self.session_factory, self.config_store)
 
     def set_source(self, profile_id: str, source_id: int, member: bool) -> bool:
