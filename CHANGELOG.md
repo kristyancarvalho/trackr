@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 - 2026-12-28
+
+- Fix editing or deleting a tag being undone when another change or a collection was still ranking the articles.
+- Adding, editing and deleting tags now answers right away: articles are ranked again in the background and the app refreshes when it finishes.
+- The app confirms a saved tag, and the article list follows a renamed tag or leaves a deleted one.
+
 ## 0.5.1 - 2026-12-26
 
 - Fix `trackr-server backup` failing with "disk I/O error" when `/tmp` is nearly full: the backup is now built inside the backups directory.

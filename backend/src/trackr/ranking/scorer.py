@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict, deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from itertools import combinations
+from threading import Lock
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, insert, select, update
@@ -23,6 +24,7 @@ TITLE_MATCH = 0.82
 TITLE_WINDOW = 300
 MAX_LINK_GROUP = 5
 BATCH_SIZE = 200
+TAG_LOCK = Lock()
 
 
 @dataclass(frozen=True)
@@ -158,17 +160,22 @@ def source_profiles(session: Session, config: AppConfig) -> dict[int, list[Profi
 
 
 def rank_articles(
-    session_factory: sessionmaker[Session], config: AppConfig, now: datetime | None = None
+    session_factory: sessionmaker[Session],
+    config: AppConfig | Callable[[], AppConfig],
+    now: datetime | None = None,
 ) -> int:
+    latest = config if callable(config) else lambda: config
     current_time = now or datetime.now(UTC)
-    cutoff = current_time - timedelta(days=config.retention.days)
+    cutoff = current_time - timedelta(days=latest().retention.days)
     with session_factory() as session:
         candidates = load_candidates(session, cutoff)
-        repetitions = repeated_sources(candidates)
-        identifiers = [candidate.id for candidate in candidates]
-        candidates.clear()
-        tags = {key: tag.id for key, tag in sync_tags(session, config).items()}
-        followed = source_profiles(session, config)
+    repetitions = repeated_sources(candidates)
+    identifiers = [candidate.id for candidate in candidates]
+    candidates.clear()
+    with TAG_LOCK, session_factory() as session:
+        current = latest()
+        tags = {key: tag.id for key, tag in sync_tags(session, current).items()}
+        followed = source_profiles(session, current)
         reranked = set(
             session.scalars(select(AIUsage.article_id).where(AIUsage.operation == "rerank"))
         )

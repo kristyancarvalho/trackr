@@ -166,6 +166,19 @@ func (view *Window) refreshTags() {
 	})
 }
 
+func (view *Window) followTag(previous, current string) {
+	if view.articleList.filter.query.Tag != previous {
+		return
+	}
+	item := filter{key: "all"}
+	if current != "" {
+		item = filter{name: current, query: api.ArticleQuery{Tag: current}}
+	}
+	view.articleList.filter = item
+	view.showListTitle()
+	view.reload()
+}
+
 func (view *Window) selectFilter(item filter) {
 	view.articleList.filter = item
 	view.articleList.search.SetText("")

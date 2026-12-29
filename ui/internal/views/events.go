@@ -16,6 +16,7 @@ const (
 	retryDelay      = time.Second
 	collectionEvent = "collection.finished"
 	progressEvent   = "translation.progress"
+	rankedEvent     = "articles.ranked"
 )
 
 type collection struct {
@@ -54,7 +55,7 @@ func (view *Window) handleEvent(event api.Event) {
 		view.handleProgress(event.Data)
 		return
 	}
-	if event.Name != "" && event.Name != collectionEvent {
+	if event.Name != "" && event.Name != collectionEvent && event.Name != rankedEvent {
 		return
 	}
 	view.refreshSidebar()
