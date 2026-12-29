@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from functools import wraps
 from typing import Any
 
 from sqlalchemy import select
@@ -10,6 +12,16 @@ from trackr.config.models import TagConfig
 from trackr.config.store import ConfigStore
 from trackr.db.models import Tag
 from trackr.profiles.config import find_profile, replace_profile
+from trackr.ranking.scorer import TAG_LOCK
+
+
+def serialized[**P, R](change: Callable[P, R]) -> Callable[P, R]:
+    @wraps(change)
+    def locked(*args: P.args, **kwargs: P.kwargs) -> R:
+        with TAG_LOCK:
+            return change(*args, **kwargs)
+
+    return locked
 
 
 def upsert_tag(
@@ -56,6 +68,7 @@ def find_tag(
     return next(tag for tag in list_tags(session_factory, profile_id) if tag["name"] == name)
 
 
+@serialized
 def create_tag(
     session_factory: sessionmaker[Session],
     config_store: ConfigStore,
@@ -71,6 +84,7 @@ def create_tag(
     return find_tag(session_factory, profile.id, tag_config.name)
 
 
+@serialized
 def update_tag(
     session_factory: sessionmaker[Session],
     config_store: ConfigStore,
@@ -103,6 +117,7 @@ def update_tag(
     return find_tag(session_factory, profile_id, tag_config.name)
 
 
+@serialized
 def delete_tag(
     session_factory: sessionmaker[Session], config_store: ConfigStore, tag_id: int
 ) -> bool:
