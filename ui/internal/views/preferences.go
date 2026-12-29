@@ -333,7 +333,10 @@ func (view *Window) addTagEditor(group *adw.PreferencesGroup, tag api.Tag) {
 		}, func() {
 			row.SetTitle(title)
 			row.SetSubtitle(strings.Join(words, ", "))
+			view.followTag(tag.Name, title)
+			tag.Name = title
 			view.refreshTags()
+			view.toast(view.text("tag_saved"))
 		})
 	})
 	remove := gtk.NewButtonFromIconName("edit-delete-symbolic")
@@ -342,6 +345,7 @@ func (view *Window) addTagEditor(group *adw.PreferencesGroup, tag api.Tag) {
 	remove.ConnectClicked(func() {
 		view.perform(func(ctx context.Context) error { return view.client.DeleteTag(ctx, tag.ID) }, func() {
 			group.Remove(row)
+			view.followTag(tag.Name, "")
 			view.refreshTags()
 		})
 	})
